@@ -280,6 +280,11 @@ export interface CmsConfig {
    *  serve media from a separate origin or with `Content-Security-Policy:
    *  sandbox` before turning this on. See docs/site/media-storage.md. */
   allowSvg?: boolean;
+  /** Validates and web-optimizes an upload before it reaches `mediaAdapter`.
+   *  Pass `processUpload` from `@typren/core/media`; it is injected rather than
+   *  imported so the root entry ships no sharp or jsdom. `uploadMedia` throws
+   *  without it. `handleMediaUpload` and `createLocalSiteConfig` supply it. */
+  processUpload?: (file: { name: string; buffer: Buffer }, opts: { allowSvg?: boolean }) => Promise<PreparedFile>;
   /** Left-nav section registry. Omit → resolveSections() returns the default
    *  trio (pages, media, settings); existing hosts get byte-identical
    *  behavior, mirroring resolveI18n's omitted-block collapse. */

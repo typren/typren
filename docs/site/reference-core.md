@@ -69,6 +69,7 @@ Core type definitions shared across the package. No runtime exports; this is whe
 | `onPublish` | `(slug, locale) => void \| Promise<void>` | none | Publish side-effect (e.g. `revalidatePath`). |
 | `onSaveDraft` | `(slug, locale, version) => void` | none | Fired synchronously right after the draft write; not awaited by `store.saveDraft`. |
 | `mediaAdapter` | `MediaAdapter` | none | Omit to disable media management. |
+| `processUpload` | `(file, opts) => Promise<PreparedFile>` | none | Upload validation and optimization; pass `processUpload` from `@typren/core/media`. `uploadMedia` throws without it; `handleMediaUpload` and `createLocalSiteConfig` supply it. |
 | `sections` | `Section[]` | the default trio (pages, media, settings) | |
 | `settingsAdapter` | `SettingsAdapter` | derived from `adapter`'s root | |
 | `settingsContentAdapter` | `ContentAdapter` | none | Required when `adapter` has no filesystem root (GitHub, Notion). |

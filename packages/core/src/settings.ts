@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createMarkdownAdapter } from "./markdown-adapter";
 import { makeActions } from "./actions";
-import { commitOrRestore } from "./git";
+import { commitOrRestore } from "./git-error";
 import { createStore } from "./store";
 import { resolveAuth } from "./auth-adapter";
 import { resolveI18n } from "./i18n";

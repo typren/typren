@@ -5,7 +5,9 @@ import { mediaRefSwapper } from "./actions";
 import { SITE_SLUG } from "./nav";
 import type { AuthAdapter } from "./auth-adapter";
 import { createFsMediaAdapter } from "./fs-media-adapter";
-import { commitOrRestore, createGitRepo } from "./git";
+import { processUpload } from "./media";
+import { commitOrRestore } from "./git-error";
+import { createGitRepo } from "./git";
 import { createMarkdownAdapter } from "./markdown-adapter";
 import { createFsSettingsAdapter } from "./settings";
 import type { StyleMap } from "./style";
@@ -90,6 +92,7 @@ export function createLocalSiteConfig(site: LocalSite, { auth }: { auth: AuthAda
     settingsAdapter,
     adapter: markdown,
     mediaAdapter: fsMedia,
+    processUpload,
     onMediaMove,
   };
   if (!inGitCheckout(site.siteDir)) return config;

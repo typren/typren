@@ -44,7 +44,8 @@ export {
   type StyleTokenKind,
 } from "./style";
 export { GitError, GIT_NO_BRANCH } from "./git-error";
-export { commitOrRestore, createGitRepo, explainGitError, type GitRepo, type GitCommit, type GitOutgoing, type GitPendingChange, type GitPushResult, type GitLogEntry } from "./git";
+export { commitOrRestore } from "./git-error";
+export type { GitRepo, GitCommit, GitOutgoing, GitPendingChange, GitPushResult, GitLogEntry } from "./git";
 export {
   createNotionAdapter,
   createFetchNotionClient,
@@ -64,22 +65,10 @@ export {
   type ProseSegment,
   type ComponentSegment,
 } from "./notion-blocks";
-export { createFsMediaAdapter, type FsMediaAdapterOptions } from "./fs-media-adapter";
-export { createLocalSiteConfig, rewriteSiteFiles, type LocalSite } from "./local-site";
-export {
-  loadStudio,
-  loadStudioProps,
-  previewBase,
-  sectionRouteUrl,
-  siteTrailingSlash,
-  studioSiteConfig,
-  type StudioData,
-  type StudioManifest,
-  type StudioProps,
-  type StudioSiteProps,
-} from "./studio-site";
 export { createGithubAdapter, isAllowedRepoPath, type GithubAdapterOptions } from "./github-adapter";
-export { processUpload, handleMediaUpload, MAX_UPLOAD_BYTES } from "./media";
+// Types only (erased at build), so the runtime half stays on "@typren/core/local".
+export type { LocalSite } from "./local-site";
+export type { StudioData, StudioManifest, StudioProps, StudioSiteProps } from "./studio-site";
 export { createStore, slugify, type ContentStore } from "./store";
 export { SITE_SLUG, assertSafeNav, linksTo, navHrefError, readMenu, unlink, type NavItem } from "./nav";
 export { nameError, slugError, libraryFolderError, BUILT_IN_FOLDER } from "./names";

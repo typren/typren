@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ActionRefusedError } from "./actions";
 import { libraryFolderError } from "./names";
 import { resolveAuth, type AuthAction } from "./auth-adapter";
-import { commitOrRestore } from "./git";
+import { commitOrRestore } from "./git-error";
 import { privateContentAdapter } from "./settings";
 import type { CmsConfig, Slice } from "./types";
 
