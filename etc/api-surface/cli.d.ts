@@ -288,7 +288,7 @@ export declare const parseMatter: (raw: string) => matter.GrayMatterFile<string>
 
 // ---- dist/studio-server.d.ts ----
 import http from "node:http";
-import { StudioManifest } from "@typren/core";
+import { StudioManifest } from "@typren/core/local";
 /** Where the API is mounted, the same path the local studio app uses. */
 export declare const API_BASE = "/api/typren";
 /**
@@ -312,7 +312,7 @@ export declare function serveOnLoopback(handler: (request: Request) => Promise<R
 
 // ---- dist/studio.d.ts ----
 import { ChildProcess, SpawnOptions } from "node:child_process";
-import { LocalSite, StudioManifest } from "@typren/core";
+import { LocalSite, StudioManifest } from "@typren/core/local";
 export type StudioArgs = {
   port: number;
   /** Port of the preview-mode site dev server the studio spawns. */
