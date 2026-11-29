@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findMediaRefs, makeActions, mediaRefSwapper, rewriteMediaRefs } from "./actions";
 import { createFsMediaAdapter } from "./fs-media-adapter";
+import { processUpload } from "./media";
 import { makeCollectionActions } from "./collection";
 import { createMarkdownAdapter } from "./markdown-adapter";
 import type { AuthContext } from "./auth-adapter";
@@ -510,7 +511,7 @@ describe("push and upload", () => {
   it("uploads a processed file through withCommit, and returns a refused one as data", async () => {
     const upload = vi.fn(async (file: { name: string }, folder?: string) => ({ id: `${folder}/${file.name}` }) as never);
     const withCommit = vi.fn((_message: string, write: () => Promise<unknown>) => write());
-    const a = makeActions({ ...makeConfig(), mediaAdapter: { list: async () => [], upload, delete: async () => {} }, withCommit: withCommit as never });
+    const a = makeActions({ ...makeConfig(), mediaAdapter: { list: async () => [], upload, delete: async () => {} }, processUpload, withCommit: withCommit as never });
     const png = await (await import("sharp")).default({ create: { width: 2, height: 2, channels: 3, background: "#000" } }).png().toBuffer();
     expect(await a.uploadMedia({ name: "Shot.PNG", buffer: png }, "events")).toEqual({ ok: true, asset: { id: "events/shot.webp" } });
     expect(withCommit).toHaveBeenCalledWith("media: upload shot.webp", expect.any(Function));
@@ -519,6 +520,8 @@ describe("push and upload", () => {
     await expect(a.uploadMedia({ name: "a.png", buffer: png })).rejects.toThrow(/unauthorized/);
     deny = () => false;
     await expect(makeActions(makeConfig()).uploadMedia({ name: "a.png", buffer: png })).rejects.toThrow(/no mediaAdapter/);
+    const noProcessor = makeActions({ ...makeConfig(), mediaAdapter: { list: async () => [], upload, delete: async () => {} } });
+    await expect(noProcessor.uploadMedia({ name: "a.png", buffer: png })).rejects.toThrow(/need processUpload from "@typren\/core\/media"/);
   });
 });
 

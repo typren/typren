@@ -12,7 +12,7 @@ no "Browse library" button). Two implementations ship today.
 ## `createFsMediaAdapter` (default)
 
 ```ts
-import { createFsMediaAdapter } from "@typren/core";
+import { createFsMediaAdapter } from "@typren/core/media";
 
 const mediaAdapter = createFsMediaAdapter({
   dir: "/abs/path/to/public/img",
@@ -182,7 +182,7 @@ oversized upload is rejected before it's read into memory.
 
 ### `processUpload` needs Node
 
-`processUpload` (in `@typren/core`: validation plus web-optimization via
+`processUpload` (in `@typren/core/media`, passed as `CmsConfig.processUpload`; validation plus web-optimization via
 `sharp`) requires a Node runtime — `sharp` doesn't run on Workers. On
 Cloudflare, run the upload path itself (the Server Action or API route that
 calls `processUpload`) on a Node target (Vercel, a Node-based host, or a

@@ -984,15 +984,24 @@ export type FsMediaAdapterOptions = {
 export declare function createFsMediaAdapter({ dir, publicPath }: FsMediaAdapterOptions): MediaAdapter;
 
 // ---- dist/git-error.d.ts ----
+import { GitRepo } from "./git.js";
 /** A git failure whose message is a plain-language reason the person saving
  *  or pushing can act on, not git's own text. */
 export declare class GitError extends Error {
   name: string;
 }
 export declare const GIT_NO_BRANCH = "Check out a branch in your site folder to save.";
+/**
+ * Runs `write` and commits `files` (absolute, inside the checkout) as one
+ * change: a detached HEAD is refused before anything is written, and a
+ * failed write or commit runs `restore` to put the written files back before
+ * the error (a plain-language `GitError` for the commit) is rethrown. `files` may be a function, read
+ * once the write is done, for a write that only knows its paths afterwards.
+ */
+export declare function commitOrRestore<T>(git: GitRepo, files: string[] | (() => string[]), message: string, restore: () => unknown, write: () => Promise<T>): Promise<T>;
 
 // ---- dist/git.d.ts ----
-import { GIT_NO_BRANCH, GitError } from "./git-error.js";
+import { GIT_NO_BRANCH, GitError, commitOrRestore } from "./git-error.js";
 /** A local commit the upstream branch does not have yet. */
 export type GitCommit = {
   hash: string;
@@ -1095,15 +1104,7 @@ export declare function createGitRepo({ dir, roots }: {
    *  hosts implement, since only the studio's rename commit needs it. */
   tracked(files: string[]): Promise<string[]>;
 };
-/**
- * Runs `write` and commits `files` (absolute, inside the checkout) as one
- * change: a detached HEAD is refused before anything is written, and a
- * failed write or commit runs `restore` to put the written files back before
- * the error (a plain-language `GitError` for the commit) is rethrown. `files` may be a function, read
- * once the write is done, for a write that only knows its paths afterwards.
- */
-export declare function commitOrRestore<T>(git: GitRepo, files: string[] | (() => string[]), message: string, restore: () => unknown, write: () => Promise<T>): Promise<T>;
-export { GIT_NO_BRANCH, GitError };
+export { GIT_NO_BRANCH, GitError, commitOrRestore };
 
 // ---- dist/github-adapter.d.ts ----
 import { ContentAdapter } from "./types.js";
@@ -1300,15 +1301,13 @@ import { I18nConfig, LocaleRoute, Messages, RoutingMode, defaultIsUnprefixed, lo
 import { localeSubdir, mergeLocalized } from "./localize.js";
 import { MarkdownAdapterOptions, createMarkdownAdapter } from "./markdown-adapter.js";
 import { STYLE_MAP_DEFAULT, STYLE_TOKENS, StyleMap, StyleToken, StyleTokenGroup, StyleTokenKind, mappedName, sanitizeStyle, styleCss, styleMapError, styleVars } from "./style.js";
-import { GIT_NO_BRANCH, GitError } from "./git-error.js";
-import { GitCommit, GitLogEntry, GitOutgoing, GitPendingChange, GitPushResult, GitRepo, commitOrRestore, createGitRepo, explainGitError } from "./git.js";
+import { GIT_NO_BRANCH, GitError, commitOrRestore } from "./git-error.js";
+import { GitCommit, GitLogEntry, GitOutgoing, GitPendingChange, GitPushResult, GitRepo } from "./git.js";
 import { NotionAdapterOptions, NotionClient, NotionPage, NotionPropertyMap, NotionPropertyType, createFetchNotionClient, createNotionAdapter } from "./notion-adapter.js";
 import { ComponentSegment, NotionBlock, NotionSegment, ProseSegment, blocksToMarkdown, blocksToSegments, pageRecordFrom, richTextToMarkdown } from "./notion-blocks.js";
-import { FsMediaAdapterOptions, createFsMediaAdapter } from "./fs-media-adapter.js";
-import { LocalSite, createLocalSiteConfig, rewriteSiteFiles } from "./local-site.js";
-import { StudioData, StudioManifest, StudioProps, StudioSiteProps, loadStudio, loadStudioProps, previewBase, sectionRouteUrl, siteTrailingSlash, studioSiteConfig } from "./studio-site.js";
 import { GithubAdapterOptions, createGithubAdapter, isAllowedRepoPath } from "./github-adapter.js";
-import { MAX_UPLOAD_BYTES, handleMediaUpload, processUpload } from "./media.js";
+import { LocalSite } from "./local-site.js";
+import { StudioData, StudioManifest, StudioProps, StudioSiteProps } from "./studio-site.js";
 import { ContentStore, createStore, slugify } from "./store.js";
 import { NavItem, SITE_SLUG, assertSafeNav, linksTo, navHrefError, readMenu, unlink } from "./nav.js";
 import { BUILT_IN_FOLDER, libraryFolderError, nameError, slugError } from "./names.js";
@@ -1324,7 +1323,7 @@ import { buildCollectionActions, listCollectionRecords, makeCollectionActions, m
 import { BuildRedirectsOptions, PageRedirectMeta, RedirectEntry, buildRedirects } from "./redirects.js";
 import { RedirectMapEntry, ToRedirectPairsOptions, loadRedirectMap, mergeRedirectEntries, scanContentStore, toRedirectPairs } from "./redirect-sources.js";
 import { REDIRECT_STATUSES, RedirectLookup, RedirectStatus, STATIC_HOST_PASSTHROUGH, StaticHostDecision, isUnsafeRedirectTarget, resolveStaticHostRequest } from "./static-host.js";
-export { type AccessPolicyFile, ActionRefusedError, type AuthAction, type AuthAdapter, type AuthContext, type AuthUser, BOOTSTRAP_KEYS, BUILT_IN_FOLDER, type BuildRedirectsOptions, type CmsActions, type CmsConfig, type CollectionRecordInfo, type CollectionSection, type ComponentSegment, ConflictError, type ContentAdapter, type ContentStore, type CustomSection, DEFAULT_SECTIONS, type FieldDef, type FieldFormMedia, type FolderedLibrary, type FsMediaAdapterOptions, GIT_NO_BRANCH, type GitCommit, GitError, type GitLogEntry, type GitOutgoing, type GitPendingChange, type GitPushResult, type GitRepo, type GithubAdapterOptions, type I18nConfig, type LibraryFolders, type LibrarySection, type LibraryUpdateResult, type LocalSite, type LocaleRoute, type LocalizedPage, MAX_UPLOAD_BYTES, type MarkdownAdapterOptions, type MediaAdapter, type MediaAsset, type MediaMove, type MediaSection, type MediaUse, type Messages, type NavItem, type NotionAdapterOptions, type NotionBlock, type NotionClient, type NotionPage, type NotionPropertyMap, type NotionPropertyType, type NotionSegment, type OpenedPage, type PageActions, type PageContent, type PageFlows, type PageInfo, type PageMetaPatch, type PageRedirectMeta, type PageTemplate, type PageTemplateLibrary, type PagesSection, type Policy, type PreparedFile, type ProseSegment, REDIRECT_STATUSES, type RedirectEntry, type RedirectLookup, type RedirectMapEntry, type RedirectStatus, type RenameResult, type ResolvedSection, type RoutingMode, SECTION_API_VERSION, SITE_SLUG, STATIC_HOST_PASSTHROUGH, STYLE_MAP_DEFAULT, STYLE_TOKENS, type SaveResult, type SavedSlice, type Section, type SectionCtx, type SectionKind, type SerializedFieldSchema, type SettingsAdapter, type SettingsSection, type SettingsStore, type SiteSettings, type SiteSettingsBootstrap, type SiteSettingsRuntime, type Slice, type SliceLibrary, type SliceSchema, type StaticHostDecision, type StudioData, type StudioManifest, type StudioProps, type StudioSiteProps, type StyleMap, type StyleToken, type StyleTokenGroup, type StyleTokenKind, type TemplateUpdateResult, type ToRedirectPairsOptions, type UploadResult, assertSafeNav, blocksToMarkdown, blocksToSegments, buildCollectionActions, buildRedirects, commitOrRestore, createFetchNotionClient, createFsMediaAdapter, createFsSettingsAdapter, createGitRepo, createGithubAdapter, createLocalSiteConfig, createMarkdownAdapter, createNotionAdapter, createSettingsStore, createSliceLibrary, createStore, defaultIsUnprefixed, explainGitError, filePolicy, findMediaRefs, handleMediaUpload, isAllowedRepoPath, isFieldSchema, isUnsafeRedirectTarget, legacyAuthAdapter, libraryFolderError, linksTo, listCollectionRecords, loadRedirectMap, loadStudio, loadStudioProps, localeSubdir, localizedHref, localizedPath, makeActions, makeCollectionActions, makeCollectionAdapter, mappedName, mediaRefSwapper, mergeLocalized, mergeRedirectEntries, nameError, navHrefError, pageRecordFrom, parseFieldSchema, previewBase, processUpload, readMenu, resolveAuth, resolveI18n, resolveSections, resolveStaticHostRequest, rewriteMediaRefs, rewriteSiteFiles, richTextToMarkdown, routeLocale, sanitizeStyle, scanContentStore, sectionRouteUrl, serializeFieldSchema, siteTrailingSlash, slugError, slugify, studioSiteConfig, styleCss, styleMapError, styleVars, toRedirectPairs, unlink, validateBootstrap, versionOf, withPolicy };
+export { type AccessPolicyFile, ActionRefusedError, type AuthAction, type AuthAdapter, type AuthContext, type AuthUser, BOOTSTRAP_KEYS, BUILT_IN_FOLDER, type BuildRedirectsOptions, type CmsActions, type CmsConfig, type CollectionRecordInfo, type CollectionSection, type ComponentSegment, ConflictError, type ContentAdapter, type ContentStore, type CustomSection, DEFAULT_SECTIONS, type FieldDef, type FieldFormMedia, type FolderedLibrary, GIT_NO_BRANCH, type GitCommit, GitError, type GitLogEntry, type GitOutgoing, type GitPendingChange, type GitPushResult, type GitRepo, type GithubAdapterOptions, type I18nConfig, type LibraryFolders, type LibrarySection, type LibraryUpdateResult, type LocalSite, type LocaleRoute, type LocalizedPage, type MarkdownAdapterOptions, type MediaAdapter, type MediaAsset, type MediaMove, type MediaSection, type MediaUse, type Messages, type NavItem, type NotionAdapterOptions, type NotionBlock, type NotionClient, type NotionPage, type NotionPropertyMap, type NotionPropertyType, type NotionSegment, type OpenedPage, type PageActions, type PageContent, type PageFlows, type PageInfo, type PageMetaPatch, type PageRedirectMeta, type PageTemplate, type PageTemplateLibrary, type PagesSection, type Policy, type PreparedFile, type ProseSegment, REDIRECT_STATUSES, type RedirectEntry, type RedirectLookup, type RedirectMapEntry, type RedirectStatus, type RenameResult, type ResolvedSection, type RoutingMode, SECTION_API_VERSION, SITE_SLUG, STATIC_HOST_PASSTHROUGH, STYLE_MAP_DEFAULT, STYLE_TOKENS, type SaveResult, type SavedSlice, type Section, type SectionCtx, type SectionKind, type SerializedFieldSchema, type SettingsAdapter, type SettingsSection, type SettingsStore, type SiteSettings, type SiteSettingsBootstrap, type SiteSettingsRuntime, type Slice, type SliceLibrary, type SliceSchema, type StaticHostDecision, type StudioData, type StudioManifest, type StudioProps, type StudioSiteProps, type StyleMap, type StyleToken, type StyleTokenGroup, type StyleTokenKind, type TemplateUpdateResult, type ToRedirectPairsOptions, type UploadResult, assertSafeNav, blocksToMarkdown, blocksToSegments, buildCollectionActions, buildRedirects, commitOrRestore, createFetchNotionClient, createFsSettingsAdapter, createGithubAdapter, createMarkdownAdapter, createNotionAdapter, createSettingsStore, createSliceLibrary, createStore, defaultIsUnprefixed, filePolicy, findMediaRefs, isAllowedRepoPath, isFieldSchema, isUnsafeRedirectTarget, legacyAuthAdapter, libraryFolderError, linksTo, listCollectionRecords, loadRedirectMap, localeSubdir, localizedHref, localizedPath, makeActions, makeCollectionActions, makeCollectionAdapter, mappedName, mediaRefSwapper, mergeLocalized, mergeRedirectEntries, nameError, navHrefError, pageRecordFrom, parseFieldSchema, readMenu, resolveAuth, resolveI18n, resolveSections, resolveStaticHostRequest, rewriteMediaRefs, richTextToMarkdown, routeLocale, sanitizeStyle, scanContentStore, serializeFieldSchema, slugError, slugify, styleCss, styleMapError, styleVars, toRedirectPairs, unlink, validateBootstrap, versionOf, withPolicy };
 
 // ---- dist/library.d.ts ----
 import { CmsConfig, Slice } from "./types.js";
@@ -1469,6 +1468,11 @@ export declare function createLocalSiteConfig(site: LocalSite, { auth }: {
  *  git-grep is the upgrade for a monorepo-sized site. */
 export declare function rewriteSiteFiles(siteDir: string, moves: MediaMove[]): string[];
 
+// ---- dist/local.d.ts ----
+import { LocalSite, createLocalSiteConfig, rewriteSiteFiles } from "./local-site.js";
+import { StudioData, StudioManifest, StudioProps, StudioSiteProps, loadStudio, loadStudioProps, previewBase, sectionRouteUrl, siteTrailingSlash, studioSiteConfig } from "./studio-site.js";
+export { type LocalSite, type StudioData, type StudioManifest, type StudioProps, type StudioSiteProps, createLocalSiteConfig, loadStudio, loadStudioProps, previewBase, rewriteSiteFiles, sectionRouteUrl, siteTrailingSlash, studioSiteConfig };
+
 // ---- dist/localize.d.ts ----
 import { PageContent } from "./types.js";
 /** Merge a locale-specific page over the default-locale base.
@@ -1556,6 +1560,7 @@ export declare const FOLDER_MARKER = ".typren-folder";
 export declare function createMarkdownAdapter({ contentDir, draftDir, frontmatterKey, defaultLocale, locales, draftSubdir, requireSliceArray }: MarkdownAdapterOptions): MarkdownAdapter;
 
 // ---- dist/media.d.ts ----
+import { FsMediaAdapterOptions, createFsMediaAdapter } from "./fs-media-adapter.js";
 import { CmsConfig, PreparedFile } from "./types.js";
 /** Pre-conversion upload cap. Sharp's own `limitInputPixels` default
  *  (~268 megapixels) is relied on as-is for decompression-bomb protection. */
@@ -1590,6 +1595,7 @@ export declare function sameOrigin(request: Request, allowed: string[]): boolean
  *  any page could otherwise drive a loopback dev server's upload. A host
  *  serving the editor from another origin passes it in `allowedOrigins`. */
 export declare function handleMediaUpload(config: CmsConfig, request: Request, allowedOrigins?: string[]): Promise<Response>;
+export { type FsMediaAdapterOptions, createFsMediaAdapter };
 
 // ---- dist/names.d.ts ----
 /** Why `segment` can't be a new slug segment beside `taken`, in the style of
@@ -3288,6 +3294,16 @@ export interface CmsConfig {
    *  serve media from a separate origin or with `Content-Security-Policy:
    *  sandbox` before turning this on. See docs/site/media-storage.md. */
   allowSvg?: boolean;
+  /** Validates and web-optimizes an upload before it reaches `mediaAdapter`.
+   *  Pass `processUpload` from `@typren/core/media`; it is injected rather than
+   *  imported so the root entry ships no sharp or jsdom. `uploadMedia` throws
+   *  without it. `handleMediaUpload` and `createLocalSiteConfig` supply it. */
+  processUpload?: (file: {
+    name: string;
+    buffer: Buffer;
+  }, opts: {
+    allowSvg?: boolean;
+  }) => Promise<PreparedFile>;
   /** Left-nav section registry. Omit → resolveSections() returns the default
    *  trio (pages, media, settings); existing hosts get byte-identical
    *  behavior, mirroring resolveI18n's omitted-block collapse. */

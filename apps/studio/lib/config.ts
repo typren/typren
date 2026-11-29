@@ -1,4 +1,5 @@
-import { studioSiteConfig, type CmsConfig, type StudioManifest } from "@typren/core";
+import type { CmsConfig } from "@typren/core";
+import { studioSiteConfig, type StudioManifest } from "@typren/core/local";
 import { localAuth } from "@typren/core/auth/local";
 
 export type { StudioManifest };

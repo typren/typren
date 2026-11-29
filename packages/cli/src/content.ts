@@ -5,7 +5,6 @@ import {
   GitError,
   SITE_SLUG,
   STYLE_TOKENS,
-  createLocalSiteConfig,
   createMarkdownAdapter,
   createSettingsStore,
   createSliceLibrary,
@@ -21,6 +20,7 @@ import {
   type SiteSettingsRuntime,
   type Slice,
 } from "@typren/core";
+import { createLocalSiteConfig } from "@typren/core/local";
 import { buildStudioManifest, resolveSite } from "./studio";
 
 /**

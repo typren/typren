@@ -3,7 +3,8 @@ import { createStore, slugify } from "./store";
 import { SITE_SLUG, linksTo, readMenu, relink, unlink } from "./nav";
 import { resolveAuth, type AuthAction } from "./auth-adapter";
 import { ConflictError, SlugExistsError } from "./version";
-import { GIT_NO_BRANCH, GitError, type GitLogEntry, type GitPendingChange, type GitPushResult } from "./git";
+import { GIT_NO_BRANCH, GitError } from "./git-error";
+import type { GitLogEntry, GitPendingChange, GitPushResult } from "./git";
 
 /** Result of a version-checked write. A conflict is returned as data because Next
  *  redacts thrown error messages to an opaque digest in production, so a client
@@ -394,9 +395,9 @@ export function makeActions(config: CmsConfig, scope: { collectionId?: string } 
       await guard("uploadMedia");
       const media = config.mediaAdapter;
       if (!media) throw new Error("typren: no mediaAdapter configured");
-      // Loaded here, not at the top: sharp and jsdom stay out of the many
-      // imports of this module that never upload (settings, SEO).
-      const { processUpload } = await import("./media");
+      // Injected, not imported: sharp and jsdom stay out of the root entry.
+      const processUpload = config.processUpload;
+      if (!processUpload) throw new Error('typren: uploads need processUpload from "@typren/core/media" in the config');
       const prepared = await processUpload(file, { allowSvg: config.allowSvg }).catch((e: unknown) =>
         e instanceof Error ? e : new Error(String(e))
       );

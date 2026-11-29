@@ -3,7 +3,8 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { styleMapError, type LocalSite, type Section, type StudioManifest, type StyleMap } from "@typren/core";
+import { styleMapError, type Section, type StyleMap } from "@typren/core";
+import type { LocalSite, StudioManifest } from "@typren/core/local";
 
 export type StudioArgs = {
   port: number;
