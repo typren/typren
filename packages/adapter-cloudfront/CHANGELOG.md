@@ -1,5 +1,12 @@
 # @typren/adapter-cloudfront
 
+## 0.4.6
+
+### Patch Changes
+
+- Updated dependencies [5945da4]
+  - @typren/core@0.8.0
+
 ## 0.4.5
 
 ### Patch Changes
