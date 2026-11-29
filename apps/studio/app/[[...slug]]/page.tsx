@@ -1,4 +1,4 @@
-import { loadStudioProps } from "@typren/core";
+import { loadStudioProps } from "@typren/core/local";
 import { HOME } from "@/lib/navigation";
 import { StudioMount } from "@/components/studio-mount";
 import { readManifest, studioConfig } from "@/lib/config";

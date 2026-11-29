@@ -1,10 +1,11 @@
 import path from "node:path";
+export { createFsMediaAdapter, type FsMediaAdapterOptions } from "./fs-media-adapter";
 import sharp, { type Metadata } from "sharp";
 import { JSDOM } from "jsdom";
 import DOMPurify, { type WindowLike } from "dompurify";
 import { resolveAuth } from "./auth-adapter";
 import { makeActions } from "./actions";
-import { GitError } from "./git";
+import { GitError } from "./git-error";
 import type { CmsConfig, PreparedFile } from "./types";
 
 /** Pre-conversion upload cap. Sharp's own `limitInputPixels` default
@@ -214,7 +215,7 @@ export async function handleMediaUpload(
   const folder = form.get("folder");
 
   try {
-    const result = await makeActions(config).uploadMedia(
+    const result = await makeActions({ ...config, processUpload: config.processUpload ?? processUpload }).uploadMedia(
       { name: file.name, buffer: Buffer.from(await file.arrayBuffer()) },
       typeof folder === "string" ? folder : undefined
     );

@@ -4,9 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { GitError, GIT_NO_BRANCH } from "./git-error";
+import { GitError, GIT_NO_BRANCH, commitOrRestore } from "./git-error";
 
-export { GitError, GIT_NO_BRANCH };
+export { GitError, GIT_NO_BRANCH, commitOrRestore };
 
 const run = promisify(execFile);
 
@@ -445,28 +445,3 @@ export function createGitRepo({
   return repo;
 }
 
-/**
- * Runs `write` and commits `files` (absolute, inside the checkout) as one
- * change: a detached HEAD is refused before anything is written, and a
- * failed write or commit runs `restore` to put the written files back before
- * the error (a plain-language `GitError` for the commit) is rethrown. `files` may be a function, read
- * once the write is done, for a write that only knows its paths afterwards.
- */
-export async function commitOrRestore<T>(
-  git: GitRepo,
-  files: string[] | (() => string[]),
-  message: string,
-  restore: () => unknown,
-  write: () => Promise<T>
-): Promise<T> {
-  if (!(await git.outgoing()).branch) throw new GitError(GIT_NO_BRANCH);
-  try {
-    // Inside the try: a write that throws part-way is put back too.
-    const result = await write();
-    await git.commit(typeof files === "function" ? files() : files, message);
-    return result;
-  } catch (e) {
-    await restore();
-    throw e;
-  }
-}

@@ -1,6 +1,7 @@
 import http from "node:http";
 import { Readable } from "node:stream";
-import { loadStudioProps, studioSiteConfig, type AuthAdapter, type StudioManifest } from "@typren/core";
+import type { AuthAdapter } from "@typren/core";
+import { loadStudioProps, studioSiteConfig, type StudioManifest } from "@typren/core/local";
 import { createTyprenApi } from "@typren/core/api";
 
 /** Where the API is mounted, the same path the local studio app uses. */

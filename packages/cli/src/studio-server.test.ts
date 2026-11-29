@@ -4,10 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import type http from "node:http";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { StudioManifest } from "@typren/core";
+import type { StudioManifest } from "@typren/core/local";
 import { createTyprenClient } from "@typren/core/api/client";
 import { createTyprenApi } from "@typren/core/api";
-import { studioSiteConfig } from "@typren/core";
+import { studioSiteConfig } from "@typren/core/local";
 import { serveOnLoopback, studioApi } from "./studio-server";
 
 const CLOUD = "https://app.typren.test";
