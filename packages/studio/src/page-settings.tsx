@@ -2,14 +2,18 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Settings2 } from "lucide-react";
+import type { SocialPreview } from "@typren/core/api/client";
 import { SITE_SLUG, linksTo, readMenu, slugError, type PageContent, type PageInfo, type PageMetaPatch, type RenameResult, type SaveResult, type Slice } from "@typren/core";
+import { ImagePickerField, type FieldFormMedia } from "./image-picker-field";
 import { useT } from "./intl";
+import { SocialPreviewPanel } from "./social-preview";
 import { Button } from "./primitives/button";
 import { Input } from "./primitives/input";
 import { Label } from "./primitives/label";
 import { CheckboxRow, Field } from "./primitives/field";
 import { Popover, PopoverContent, PopoverTrigger } from "./primitives/popover";
 import { usePortal } from "./primitives/portal";
+import { ScrollArea } from "./primitives/scroll-area";
 import { Textarea } from "./primitives/textarea";
 
 /** Reads a page with its version and changes its settings as drafts (core's
@@ -21,9 +25,13 @@ export type PageSettingsIO = {
   rename?: (slug: string, to: string) => Promise<RenameResult>;
   /** Saves slices as a page template; omit for no "Save as page template". */
   saveTemplate?: (name: string, slices: Slice[]) => Promise<unknown>;
+  /** Wires the "Social image" picker to the media library; omit and it is a path field. */
+  media?: FieldFormMedia;
+  /** Fetches the live page's link-preview data; omit for no link previews. */
+  socialPreview?: (slug: string) => Promise<SocialPreview>;
 };
 
-type Form = { title: string; slug: string; nav: boolean; noindex: boolean; description: string };
+type Form = { title: string; slug: string; nav: boolean; noindex: boolean; description: string; ogImage: string };
 
 const status = (p: PageInfo) =>
   p.published === false ? "Draft, never published" : p.hasDraft ? "Published, with unpublished changes" : "Published";
@@ -114,6 +122,7 @@ export function PageSettings({
           nav: menu ? linksTo(menu.nav, path) : !!page.nav,
           noindex: m.noindex === true,
           description: typeof m.description === "string" ? m.description : "",
+          ogImage: typeof m.ogImage === "string" ? m.ogImage : "",
         };
         setLoaded({ page: r.page, version: r.version, init, hasMenu: !!menu });
         setForm(init);
@@ -126,7 +135,7 @@ export function PageSettings({
   const metaChanged =
     !!form &&
     !!loaded &&
-    (["title", "noindex", "description"] as const).some((k) => form[k] !== loaded.init[k]);
+    (["title", "noindex", "description", "ogImage"] as const).some((k) => form[k] !== loaded.init[k]);
   const navChanged = !!form && !!loaded?.hasMenu && form.nav !== loaded.init.nav;
   const slugChanged = !!form && form.slug !== segment;
   const ready = !busy && !pending && !!form?.title.trim() && !slugProblem && (metaChanged || navChanged || slugChanged);
@@ -139,6 +148,7 @@ export function PageSettings({
     try {
       if (metaChanged || navChanged) {
         const patch: PageMetaPatch = { title: form.title, noindex: form.noindex, description: form.description };
+        if (form.ogImage !== loaded.init.ogImage) patch.ogImage = form.ogImage;
         if (navChanged) patch.nav = form.nav;
         const res = await io.updateMeta(page.slug, patch, loaded.version);
         if (!res.ok) return setError(t("shell.conflict"));
@@ -193,8 +203,9 @@ export function PageSettings({
         side="right"
         align="start"
         sideOffset={8}
-        className="w-80 gap-0 p-0"
+        className="w-[min(26rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0"
       >
+        <ScrollArea className="max-h-[80vh]" viewportClassName="h-auto max-h-[inherit]">
         <form aria-label={`${page.title} settings`} onSubmit={submit} className="flex flex-col gap-3 p-(--typren-inset-card)">
           <p className="text-xs text-[var(--typren-muted-fg)]">{status(page)}</p>
           {io && (
@@ -250,6 +261,21 @@ export function PageSettings({
                   onChange={(e) => set("description", e.target.value)}
                 />
               </Field>
+              <div role="group" aria-label="Social image" className="space-y-1">
+                <span className="block text-xs leading-none font-medium text-[var(--typren-muted-fg)]">Social image</span>
+                <ImagePickerField label="social image" value={form?.ogImage ?? ""} onChange={(url) => set("ogImage", url)} media={io.media} />
+                <p className="text-xs text-[var(--typren-muted-fg)]">
+                  Shown when the page is shared. A site’s own opengraph-image route takes precedence over this image.
+                </p>
+              </div>
+              {io.socialPreview && loaded && form && (
+                <SocialPreviewPanel
+                  slug={page.slug}
+                  load={io.socialPreview}
+                  title={form.title !== loaded.init.title ? form.title : ""}
+                  description={form.description !== loaded.init.description ? form.description : ""}
+                />
+              )}
               {error && (
                 <p role="alert" className="text-xs text-[var(--typren-destructive)]">
                   {error}
@@ -317,6 +343,7 @@ export function PageSettings({
             </span>
           </div>
         </div>
+        </ScrollArea>
       </PopoverContent>
     </Popover>
   );

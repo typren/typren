@@ -885,6 +885,8 @@ function Shell({
             settingsIO={
               host.getPage && {
                 load: host.getPage,
+                media: host.media,
+                socialPreview: host.socialPreview,
                 saveTemplate:
                   host.library?.templates &&
                   ((name, slices) =>

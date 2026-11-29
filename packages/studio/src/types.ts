@@ -16,6 +16,7 @@ import type {
   SiteSettingsRuntime,
   SliceLibrary,
 } from "@typren/core";
+import type { SocialPreview } from "@typren/core/api/client";
 import type { FieldFormMedia } from "./image-picker-field";
 import type { FieldFormIcons } from "./icon-picker-field";
 
@@ -79,6 +80,10 @@ export interface TyprenStudioHost {
    *  follow the site's routing rules, e.g. a trailing slash: sandboxed
    *  frames do not reliably follow the redirect otherwise. */
   previewUrl?: (slug: string) => string;
+  /** Fetches the live page's share tags and images, probed by the server (the
+   *  HTTP client's `socialPreview`). Omit and page settings show no link
+   *  previews. */
+  socialPreview?: (slug: string) => Promise<SocialPreview>;
   /** Reads a page's content for the universal search. Omit and search
    *  matches page titles only. */
   readPage?: (slug: string) => Promise<PageContent>;

@@ -56,6 +56,7 @@ export function clientHost(actions: TyprenClient, site: StudioSiteProps, uploadP
     },
     // The site serves its home page at "/", not "/home".
     previewUrl: (s) => (s === homeSlug ? `${previewPath}/` : `${previewPath}/${s}${trailingSlash ? "/" : ""}`),
+    socialPreview: (s) => actions.socialPreview(s),
     readPage: (s) => actions.getPage(s).then((r) => r.page),
     getPage: (s) => actions.getPage(s),
     pageFolders: { create: (f) => actions.createPageFolder(f), delete: (f) => actions.deletePageFolder(f) },

@@ -105,6 +105,47 @@ describe("PageSettings", () => {
     expect(io.updateMeta).toHaveBeenCalledWith("about", { title: "About", noindex: false, description: "" }, "v1");
   });
 
+  it("saves the social image as ogImage only when it changed, and an emptied one as an empty string", async () => {
+    const user = userEvent.setup();
+    const { io } = mount({}, { title: "About", ogImage: "/img/old.png" });
+    await open(user);
+    expect(screen.getByText(/opengraph-image route takes precedence/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Remove social image" }));
+    // A typed path flips the picker to its thumbnail on the first character, so it is pasted whole.
+    await user.click(screen.getByPlaceholderText("/img/…"));
+    await user.paste("/img/new.png");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(io.updateMeta).toHaveBeenCalled());
+    expect(io.updateMeta).toHaveBeenCalledWith("about", { title: "About", noindex: false, description: "", ogImage: "/img/new.png" }, "v1");
+  });
+
+  it("shows link previews with the unsaved title and description when the host can fetch them", async () => {
+    const user = userEvent.setup();
+    const socialPreview = vi.fn(async () => ({
+      pageUrl: "https://site.test/about",
+      meta: { ogTitle: "Live title" },
+      images: { og: { url: "u", src: "https://site.test/og.png", type: "png", bytes: 1000, width: 1200, height: 630 } },
+    }));
+    const base = mount().io;
+    cleanup();
+    mount({ io: { ...base, socialPreview } });
+    await open(user);
+    await screen.findAllByRole("figure");
+    expect(socialPreview).toHaveBeenCalledWith("about");
+    // The saved title is not what the site shares (its metadata may differ), so the live tag shows until an edit.
+    expect(screen.getAllByText("Live title").length).toBeGreaterThan(0);
+    await user.clear(screen.getByLabelText("Title"));
+    await user.type(screen.getByLabelText("Title"), "Typed");
+    expect(screen.getAllByText("Typed").length).toBeGreaterThan(0);
+  });
+
+  it("shows no link previews without host support", async () => {
+    const user = userEvent.setup();
+    mount();
+    await open(user);
+    expect(screen.queryByRole("region", { name: "Link previews" })).toBeNull();
+  });
+
   const withSite = (siteMeta: Record<string, unknown>, props: Partial<Parameters<typeof PageSettings>[0]> = {}) => {
     const r = mount(props);
     r.io.load.mockImplementation(async (slug: string) =>
