@@ -52,6 +52,7 @@ export type PageMetaPatch = {
   nav?: boolean;
   noindex?: boolean;
   description?: string;
+  ogImage?: string;
 };
 /**
  * Build the mutation handlers for a config. Each guards on the resolved
@@ -242,6 +243,7 @@ export type PageActions = Omit<CmsActions, "listPages" | "getPage" | "listPageFo
 import { PageActions, PageFlows, RenameResult, SaveResult } from "../actions.js";
 import { CollectionRecordInfo, MediaAsset, MediaUse, PageContent, PageInfo } from "../types.js";
 import { SiteSettings, SiteSettingsBootstrap, SiteSettingsRuntime } from "../settings.js";
+import { SocialPreview, SocialProbe } from "./social.js";
 import { GitLogEntry, GitOutgoing, GitPendingChange } from "../git.js";
 import { FolderedLibrary } from "../library.js";
 /**
@@ -305,6 +307,8 @@ export interface TyprenClient extends PageActions, PageFlows {
   gitHistory(slug: string, locale?: string): Promise<GitLogEntry[]>;
   /** Files with saved changes the upstream lacks. */
   gitPending(): Promise<GitPendingChange[]>;
+  /** The live page's share tags and images, probed by the server (see `GET /social`). */
+  socialPreview(slug: string, locale?: string): Promise<SocialPreview>;
   /** Undoes `paths`' saved changes in a new commit. */
   gitDiscard(paths: string[]): Promise<void>;
   /** A PageActions for one collection section, HTTP-backed the same way the
@@ -323,7 +327,7 @@ declare class TyprenApiError extends Error {
   constructor(message: string, status: number);
 }
 export declare function createTyprenClient(options: TyprenClientOptions): TyprenClient;
-export { TyprenApiError };
+export { type SocialPreview, type SocialProbe, TyprenApiError };
 
 // ---- dist/api/index.d.ts ----
 import { CmsConfigFactory, TyprenApiOptions, createTyprenApi } from "./routes.js";
@@ -357,7 +361,7 @@ import { CmsConfig } from "../types.js";
  * POST   /pages/:slug/publish                publish          (?locale=) { baseVersion? }
  * POST   /pages/:slug/commit                 save then publish (?locale=) { page?, baseVersion? }
  * POST   /pages/:slug/sections               insert a section (?locale=) { slice, at, baseVersion? }
- * PUT    /pages/:slug/meta                   title, nav, noindex, description (?locale=) { patch, baseVersion? }
+ * PUT    /pages/:slug/meta                   title, nav, noindex, description, ogImage (?locale=) { patch, baseVersion? }
  * POST   /pages/:slug/rename                 rename slug      { newSlug } -> SaveResult-shaped (409 on collision)
  * POST   /pages/:slug/duplicate              duplicate        (?locale=) -> { slug }
  * DELETE /pages/:slug                        delete page
@@ -401,6 +405,7 @@ import { CmsConfig } from "../types.js";
  * POST   /library[/templates]/folders         create a folder  { folder }
  * POST   /library[/templates]/folders/rename  rename a folder  { folder, to }
  * DELETE /library[/templates]/folders?folder= delete an empty folder (422 while it holds anything)
+ * GET    /social?slug=&locale=               link preview data: the live page's share tags and images, probed (422 when it can't be read)
  * GET    /studio                             the studio's initial props (only with `options.studio`; ?slug=)
  * GET    /git                                commits a push would send (only with `config.git`)
  * POST   /git/push                           push to the upstream (publish) -> 502 { error } on rejection;
@@ -482,6 +487,40 @@ export declare function createTyprenApi(config: CmsConfig | CmsConfigFactory, op
   DELETE: (request: Request) => Promise<Response>;
   OPTIONS: (request: Request) => Promise<Response>;
 };
+
+// ---- dist/api/social.d.ts ----
+import { SocialMeta } from "../seo/social.js";
+/** What the studio learns about one share image. `url` is the tag's value,
+ *  `src` the address actually fetched (the preview origin's own copy when the
+ *  tag points at the public site). */
+export interface SocialProbe {
+  url: string;
+  src: string;
+  type?: string;
+  bytes?: number;
+  width?: number;
+  height?: number;
+  error?: string;
+}
+export interface SocialPreview {
+  pageUrl: string;
+  meta: SocialMeta;
+  images: {
+    og?: SocialProbe;
+    twitter?: SocialProbe;
+  };
+}
+/** Why a server should not fetch `url`, or null when it may. Only http(s);
+ *  external hosts must be https; local names and loopback, private and
+ *  link-local addresses (v4 and v6) are refused, except `allowOrigin` itself.
+ *  ponytail: names are not resolved, so a public name that points at a private
+ *  address gets through; resolve and re-check once the API runs somewhere
+ *  that can reach internal hosts. */
+export declare function refusedHost(url: URL, allowOrigin?: string): string | null;
+/** Fetches a page and reads its share tags and images, for the studio's link
+ *  previews. Throws an `Error` written for the person when the page itself
+ *  can't be read. */
+export declare function fetchSocialPreview(pageUrl: string): Promise<SocialPreview>;
 
 // ---- dist/auth-adapter.d.ts ----
 /**
@@ -2237,7 +2276,8 @@ import { DEFAULT_AI_CRAWLERS, buildRobots } from "./robots.js";
 import { SliceMarkdownRegistry, renderSlicesAsMarkdown } from "./markdown-render.js";
 import { createMarkdownMirrorMiddleware, createMarkdownRouteHandler, matchMarkdownMirrorSlug } from "./markdown-route.js";
 import { generateLlmsFullTxt, generateLlmsTxt } from "./llms-txt.js";
-export { type BuildSitemapOptions, DEFAULT_AI_CRAWLERS, JsonLd, type OrganizationConfig, type PageSeoMeta, type SeoConfig, type SliceJsonLd, type SliceMarkdownRegistry, breadcrumbJsonLd, buildMetadata, buildRobots, buildRootMetadata, buildSitemap, collectSliceJsonLd, createMarkdownMirrorMiddleware, createMarkdownRouteHandler, generateLlmsFullTxt, generateLlmsTxt, matchMarkdownMirrorSlug, organizationJsonLd, renderSlicesAsMarkdown, resolveSeoConfig, websiteJsonLd, withSiteSettings };
+import { HEAVY_IMAGE_BYTES, ImageInfo, SOCIAL_PLATFORMS, SocialImageIssue, SocialMeta, SocialPlatform, clip, imageInfo, readSocialMeta, socialImageIssues, visibleRect } from "./social.js";
+export { type BuildSitemapOptions, DEFAULT_AI_CRAWLERS, HEAVY_IMAGE_BYTES, type ImageInfo, JsonLd, type OrganizationConfig, type PageSeoMeta, SOCIAL_PLATFORMS, type SeoConfig, type SliceJsonLd, type SliceMarkdownRegistry, type SocialImageIssue, type SocialMeta, type SocialPlatform, breadcrumbJsonLd, buildMetadata, buildRobots, buildRootMetadata, buildSitemap, clip, collectSliceJsonLd, createMarkdownMirrorMiddleware, createMarkdownRouteHandler, generateLlmsFullTxt, generateLlmsTxt, imageInfo, matchMarkdownMirrorSlug, organizationJsonLd, readSocialMeta, renderSlicesAsMarkdown, resolveSeoConfig, socialImageIssues, visibleRect, websiteJsonLd, withSiteSettings };
 
 // ---- dist/seo/json-ld.d.ts ----
 import { SeoConfig } from "./types.js";
@@ -2419,6 +2459,89 @@ import { SliceJsonLd } from "./types.js";
  *  own <script> tag (today's ad hoc faq.tsx behavior). Unregistered slice
  *  names are silently skipped, not an error: most slices have no schema. */
 export declare function collectSliceJsonLd(slices: Slice[], registry?: Record<string, SliceJsonLd>): object[];
+
+// ---- dist/seo/social.d.ts ----
+/** The share-card rules of one platform. Numbers are what the platform is
+ *  known to do at the time of writing; they are guidance, not a contract. */
+export interface SocialPlatform {
+  id: string;
+  label: string;
+  /** Which tag set feeds the image: X reads `twitter:image` and falls back to `og:image`. */
+  image: "og" | "twitter";
+  /** Width over height of the image as shown. */
+  aspect: number;
+  /** `cover` fills the frame; `square` crops a centre square out of the image first. */
+  crop: "cover" | "square";
+  /** Fractions of the displayed image, from each edge, where text may be covered or cropped. */
+  safe: {
+    top: number;
+    right: number;
+    bottom: number;
+    left: number;
+  };
+  /** The most characters of the title shown before an ellipsis; 0 when the card shows none. */
+  titleMax: number;
+  /** The most characters of the description shown; 0 when the card shows none. */
+  descMax: number;
+  showsDomain: boolean;
+  /** The platform fails or degrades on WebP images. */
+  rejectsWebp?: boolean;
+  /** The image weight past which the preview is often dropped. */
+  maxBytes?: number;
+  /** Narrowest image the card renders sharply. */
+  minWidth: number;
+}
+export declare const SOCIAL_PLATFORMS: readonly SocialPlatform[];
+/** Above this many bytes any card may load slowly or be skipped. */
+export declare const HEAVY_IMAGE_BYTES = 1000000;
+/** `text` cut to `max` characters with an ellipsis; `max` 0 means not shown, so "". */
+export declare function clip(text: string, max: number): string;
+/** The part of an image (as 0..1 fractions of its width and height) that a
+ *  frame of `frameAspect` shows when it covers the image centred. */
+export declare function visibleRect(imageAspect: number, frameAspect: number): {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+};
+export interface SocialMeta {
+  title?: string;
+  description?: string;
+  ogTitle?: string;
+  ogDescription?: string;
+  ogImage?: string;
+  ogUrl?: string;
+  ogSiteName?: string;
+  twitterCard?: string;
+  twitterTitle?: string;
+  twitterDescription?: string;
+  twitterImage?: string;
+}
+/** The share-relevant tags of a page's HTML, URLs resolved against `pageUrl`.
+ *  The first tag of a name wins. Regex-based on purpose: it only has to read
+ *  `<meta>` and `<title>`, and a parser would not be edge-safe. */
+export declare function readSocialMeta(html: string, pageUrl: string): SocialMeta;
+export interface ImageInfo {
+  type: "png" | "jpeg" | "webp" | "gif";
+  width: number;
+  height: number;
+}
+/** Type and pixel size of a PNG, JPEG, WebP or GIF from its first bytes, or
+ *  null when it is none of those or the header is cut short. */
+export declare function imageInfo(bytes: Uint8Array): ImageInfo | null;
+export interface SocialImageIssue {
+  code: "missing" | "webp" | "ratio" | "small" | "heavy" | "unknown-size";
+  message: string;
+}
+/** Problems an image has on `platform`, in plain language. `info` holds what
+ *  is known: a probe may know only some of it. */
+export declare function socialImageIssues(info: {
+  url?: string;
+  type?: string;
+  bytes?: number;
+  width?: number;
+  height?: number;
+}, platform: SocialPlatform): SocialImageIssue[];
 
 // ---- dist/seo/types.d.ts ----
 import { MetadataRoute } from "next";
