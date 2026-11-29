@@ -17,3 +17,16 @@ export {
   matchMarkdownMirrorSlug,
 } from "./markdown-route";
 export { generateLlmsFullTxt, generateLlmsTxt } from "./llms-txt";
+export {
+  SOCIAL_PLATFORMS,
+  HEAVY_IMAGE_BYTES,
+  clip,
+  visibleRect,
+  readSocialMeta,
+  imageInfo,
+  socialImageIssues,
+  type SocialPlatform,
+  type SocialMeta,
+  type ImageInfo,
+  type SocialImageIssue,
+} from "./social";

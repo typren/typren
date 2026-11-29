@@ -1,6 +1,9 @@
 import type { PageActions, PageFlows, RenameResult, SaveResult } from "../actions";
 import type { CollectionRecordInfo, MediaAsset, MediaUse, PageContent, PageInfo } from "../types";
 import type { SiteSettings, SiteSettingsBootstrap, SiteSettingsRuntime } from "../settings";
+import type { SocialPreview } from "./social";
+
+export type { SocialPreview, SocialProbe } from "./social";
 import type { GitLogEntry, GitOutgoing, GitPendingChange } from "../git";
 import type { FolderedLibrary, LibraryFolders, LibraryUpdateResult, PageTemplate, SavedSlice, TemplateUpdateResult } from "../library";
 
@@ -63,6 +66,8 @@ export interface TyprenClient extends PageActions, PageFlows {
   gitHistory(slug: string, locale?: string): Promise<GitLogEntry[]>;
   /** Files with saved changes the upstream lacks. */
   gitPending(): Promise<GitPendingChange[]>;
+  /** The live page's share tags and images, probed by the server (see `GET /social`). */
+  socialPreview(slug: string, locale?: string): Promise<SocialPreview>;
   /** Undoes `paths`' saved changes in a new commit. */
   gitDiscard(paths: string[]): Promise<void>;
   /** A PageActions for one collection section, HTTP-backed the same way the
@@ -228,6 +233,7 @@ export function createTyprenClient(options: TyprenClientOptions): TyprenClient {
       await call("/git/push", { method: "POST", ...((paths || slugs || settings) && { body: JSON.stringify({ paths, slugs, settings }) }) });
     },
     gitPending: () => call<GitPendingChange[]>("/git/pending"),
+    socialPreview: (slug, locale) => call<SocialPreview>(`/social?${new URLSearchParams({ slug, ...(locale && { locale }) })}`),
     gitHistory: (slug, locale) =>
       call<GitLogEntry[]>(`/git/history?${new URLSearchParams({ slug, ...(locale && { locale }) })}`),
     async gitDiscard(paths) {

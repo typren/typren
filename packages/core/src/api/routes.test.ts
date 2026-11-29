@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTyprenApi } from "./routes";
 import { createTyprenClient } from "./client";
 import { GIT_NO_BRANCH, GitError } from "../git";
@@ -1241,5 +1241,64 @@ describe("connected studio access (allowOrigin)", () => {
     const res = await cloudApi().handler(req("GET", "/pages"));
     expect(res.status).toBe(200);
     expect(res.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
+
+describe("GET /social", () => {
+  const siteApi = (extra: Partial<CmsConfig> = {}) =>
+    createTyprenApi({ ...makeConfig(), previewPath: "https://site.test/", homeSlug: "home", ...extra }, { basePath: BASE });
+  const html = '<title>T</title><meta property="og:image" content="/og.png">';
+  let seen: string[];
+
+  beforeEach(() => {
+    seen = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (u: URL) => {
+        seen.push(String(u));
+        if (String(u).endsWith("/og.png")) return new Response(new Uint8Array(30), { headers: { "content-type": "image/png" } });
+        return new Response(String(u).includes("missing") ? "" : `<head>${html}</head>`, { status: String(u).includes("missing") ? 404 : 200 });
+      })
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads the live page for a slug, home at the root, uncached", async () => {
+    const res = await siteApi().handler(req("GET", "/social?slug=work/a%20b"));
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await res.json()).toMatchObject({
+      pageUrl: "https://site.test/work/a%20b",
+      meta: { title: "T", ogImage: "https://site.test/og.png" },
+      images: { og: { src: "https://site.test/og.png", type: "png", bytes: 30 } },
+    });
+    expect((await (await siteApi().handler(req("GET", "/social?slug=home"))).json()).pageUrl).toBe("https://site.test/");
+    expect(seen[0]).toBe("https://site.test/work/a%20b");
+  });
+
+  it("answers through createTyprenClient", async () => {
+    const a = siteApi();
+    const client = createTyprenClient({
+      baseUrl: `https://example.test${BASE}`,
+      fetch: ((input: RequestInfo | URL, init?: RequestInit) => a.handler(new Request(input as string, init))) as typeof globalThis.fetch,
+    });
+    expect((await client.socialPreview("about", "en")).pageUrl).toBe("https://site.test/about");
+  });
+
+  it("needs a slug, a safe slug, an absolute preview path and a readable page", async () => {
+    expect((await siteApi().handler(req("GET", "/social"))).status).toBe(400);
+    expect((await siteApi().handler(req("GET", "/social?slug=a/../b"))).status).toBe(400);
+    const relative = await api.handler(req("GET", "/social?slug=home"));
+    expect(relative.status).toBe(422);
+    expect((await relative.json()).error).toMatch(/full address/);
+    const gone = await siteApi().handler(req("GET", "/social?slug=missing"));
+    expect(gone.status).toBe(422);
+    expect((await gone.json()).error).toContain("The page answered 404.");
+  });
+
+  it("is read-gated and GET only", async () => {
+    allow = false;
+    expect((await siteApi().handler(req("GET", "/social?slug=home"))).status).toBe(403);
+    allow = true;
+    expect((await siteApi().handler(req("POST", "/social?slug=home"))).status).toBe(404);
   });
 });

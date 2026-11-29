@@ -9,6 +9,7 @@ import { resolveSections, type CollectionSection } from "../sections";
 import { BOOTSTRAP_KEYS, createSettingsStore } from "../settings";
 import { createStore, type ContentStore } from "../store";
 import { isOrigin } from "../ui/preview-bridge.vanilla";
+import { fetchSocialPreview } from "./social";
 import type { CmsConfig, ContentAdapter, PageContent, Slice } from "../types";
 import type { PageMetaPatch } from "../actions";
 import type { SiteSettingsBootstrap, SiteSettingsRuntime } from "../settings";
@@ -38,7 +39,7 @@ import type { SiteSettingsBootstrap, SiteSettingsRuntime } from "../settings";
  * POST   /pages/:slug/publish                publish          (?locale=) { baseVersion? }
  * POST   /pages/:slug/commit                 save then publish (?locale=) { page?, baseVersion? }
  * POST   /pages/:slug/sections               insert a section (?locale=) { slice, at, baseVersion? }
- * PUT    /pages/:slug/meta                   title, nav, noindex, description (?locale=) { patch, baseVersion? }
+ * PUT    /pages/:slug/meta                   title, nav, noindex, description, ogImage (?locale=) { patch, baseVersion? }
  * POST   /pages/:slug/rename                 rename slug      { newSlug } -> SaveResult-shaped (409 on collision)
  * POST   /pages/:slug/duplicate              duplicate        (?locale=) -> { slug }
  * DELETE /pages/:slug                        delete page
@@ -82,6 +83,7 @@ import type { SiteSettingsBootstrap, SiteSettingsRuntime } from "../settings";
  * POST   /library[/templates]/folders         create a folder  { folder }
  * POST   /library[/templates]/folders/rename  rename a folder  { folder, to }
  * DELETE /library[/templates]/folders?folder= delete an empty folder (422 while it holds anything)
+ * GET    /social?slug=&locale=               link preview data: the live page's share tags and images, probed (422 when it can't be read)
  * GET    /studio                             the studio's initial props (only with `options.studio`; ?slug=)
  * GET    /git                                commits a push would send (only with `config.git`)
  * POST   /git/push                           push to the upstream (publish) -> 502 { error } on rejection;
@@ -131,7 +133,7 @@ export interface TyprenApiOptions {
  *  the request yourself here -- resolve them server-side same as identity. */
 export type CmsConfigFactory = (request: Request) => CmsConfig | Promise<CmsConfig>;
 
-const RESOURCES = ["pages", "media", "settings", "collections", "git", "library", "folders", "studio"] as const;
+const RESOURCES = ["pages", "media", "settings", "collections", "git", "library", "folders", "studio", "social"] as const;
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 function json(body: unknown, status = 200): Response {
@@ -294,6 +296,7 @@ export function createTyprenApi(config: CmsConfig | CmsConfigFactory, options: T
       if (resource === "git") return await gitRoutes(built, request, method, rest);
       if (resource === "folders") return await folderRoutes(built, request, method, rest, locale);
       if (resource === "library") return await libraryRoutes(built, request, method, rest);
+      if (resource === "social" && !rest.length && method === "GET") return await socialRoute(built, url, locale);
       if (resource === "studio" && options.studio && !rest.length && method === "GET") {
         return (await requireRead(built)) ?? jsonNoStore(await options.studio(request));
       }
@@ -330,6 +333,26 @@ function bearerMatches(request: Request, token: string): boolean {
   if (!sent) return false;
   const digest = (s: string) => createHash("sha256").update(s).digest();
   return timingSafeEqual(digest(sent), digest(token));
+}
+
+/** `GET /social`: reads the live page at the preview origin, prefix and slug ("/" for home). */
+async function socialRoute(built: Built, url: URL, locale?: string): Promise<Response> {
+  const slug = url.searchParams.get("slug")?.replace(/^\/+|\/+$/g, "");
+  if (!slug) return json({ error: "slug is required" }, 400);
+  const denied = await requireRead(built, { slug, locale });
+  if (denied) return denied;
+  const base = built.config.previewPath.replace(/\/$/, "");
+  if (!/^https?:\/\/[^/]/i.test(base)) {
+    throw new ActionRefusedError("Link previews need the site's full address (https://...) as its preview path.");
+  }
+  if (slug.split("/").some((part) => part === "." || part === "..")) return json({ error: "Invalid slug" }, 400);
+  const home = slug === (built.config.homeSlug ?? "home");
+  const pageUrl = `${base}/${home ? "" : slug.split("/").map(encodeURIComponent).join("/")}`;
+  try {
+    return jsonNoStore(await fetchSocialPreview(pageUrl));
+  } catch (e) {
+    throw new ActionRefusedError(e instanceof Error ? e.message : "The page could not be read.");
+  }
 }
 
 async function requireRead(

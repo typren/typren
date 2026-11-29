@@ -359,6 +359,10 @@ describe("page flows", () => {
     expect((await a.getPage("home"))!.page.meta).toEqual({ title: "Start", noindex: true, description: "Hi" });
     await a.updatePageMeta("home", { noindex: false, description: "  " });
     expect((await a.getPage("home"))!.page.meta).toEqual({ title: "Start" });
+    await a.updatePageMeta("home", { ogImage: " /img/share.webp " });
+    expect((await a.getPage("home"))!.page.meta).toEqual({ title: "Start", ogImage: "/img/share.webp" });
+    await a.updatePageMeta("home", { ogImage: " " });
+    expect((await a.getPage("home"))!.page.meta).toEqual({ title: "Start" });
     // Nothing changed: no write, the current version back.
     const { version } = (await a.getPage("home"))!;
     expect(await a.updatePageMeta("home", { title: "Start" }, "stale")).toEqual({ ok: true, version });

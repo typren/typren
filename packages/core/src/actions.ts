@@ -38,7 +38,7 @@ export type UploadResult = { ok: true; asset: MediaAsset } | { ok: false; error:
 /** What `updatePageMeta` can change. Text is trimmed; an empty description
  *  and a false `noindex` remove their keys. `nav` adds the page to, or
  *  removes it from, the site doc's menu draft. */
-export type PageMetaPatch = { title?: string; nav?: boolean; noindex?: boolean; description?: string };
+export type PageMetaPatch = { title?: string; nav?: boolean; noindex?: boolean; description?: string; ogImage?: string };
 
 /**
  * Build the mutation handlers for a config. Each guards on the resolved
@@ -306,6 +306,8 @@ export function makeActions(config: CmsConfig, scope: { collectionId?: string } 
       else if (patch.noindex === false) delete meta.noindex;
       if (patch.description?.trim()) meta.description = patch.description.trim();
       else if (patch.description !== undefined) delete meta.description;
+      if (patch.ogImage?.trim()) meta.ogImage = patch.ogImage.trim();
+      else if (patch.ogImage !== undefined) delete meta.ogImage;
       let result: SaveResult = { ok: true, version: opened.version ?? "" };
       if (JSON.stringify(meta) !== JSON.stringify(opened.page.meta))
         result = await save(slug, { ...opened.page, meta }, baseVersion, locale);
