@@ -63,7 +63,7 @@
   },
   "devDependencies": {
     "@types/jsdom": "^30.0.0",
-    "@types/node": "^26.6.10",
+    "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "vue": "^3.5.46"
   },
