@@ -124,11 +124,11 @@
   "devDependencies": {
     "@testing-library/react": "^16.3.3",
     "@types/jsdom": "^30.0.0",
-    "@types/node": "^26.6.10",
+    "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@typren/contract-tests": "workspace:*",
-    "jose": "^6.2.18",
+    "jose": "^6.2.19",
     "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
