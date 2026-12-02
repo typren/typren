@@ -39,7 +39,7 @@
     "aws4fetch": "^1.0.20"
   },
   "peerDependencies": {
-    "@typren/core": "^0.8.0"
+    "@typren/core": "^0.8.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
