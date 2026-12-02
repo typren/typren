@@ -1,5 +1,11 @@
 # @typren/core
 
+## 0.8.1
+
+### Patch Changes
+
+- a2e818c: Bump runtime dependencies to their latest releases: sharp 0.35.6 (core), lucide-react 1.86.0 and tailwind-merge 3.7.3 (studio).
+
 ## 0.8.0
 
 ### Minor Changes
