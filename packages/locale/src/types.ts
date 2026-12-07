@@ -20,13 +20,21 @@ export interface ManifestEntry {
 export interface ManifestSignature {
   /** Matches a TrustedKey.kid the app embeds. */
   kid: string;
-  /** ECDSA P-256 over SHA-256; the only accepted value. */
-  alg: "ES256";
-  /** base64url of the raw 64-byte r||s (IEEE P1363) signature WebCrypto emits. */
+  /** "ML-DSA-65" (FIPS 204), or "ES256" (ECDSA P-256 over SHA-256) for keys made before 0.5.0. Must match the trusted key's type. */
+  alg: "ML-DSA-65" | "ES256";
+  /** base64url of the raw signature: 3309 bytes for ML-DSA-65, the 64-byte r||s (IEEE P1363) for ES256. */
   sig: string;
 }
 
-export type TrustedKey = { kid: string; jwk: JsonWebKey } | { kid: string; spki: string };
+/** ML-DSA-65 public key as a JOSE `AKP` JWK; `pub` is the base64url raw public key. */
+export interface MlDsaPublicJwk {
+  kty: "AKP";
+  alg: "ML-DSA-65";
+  pub: string;
+}
+
+/** `spki` entries are EC P-256 only. */
+export type TrustedKey = { kid: string; jwk: MlDsaPublicJwk | JsonWebKey } | { kid: string; spki: string };
 
 /** Per {app,lang} content hash, published alongside each release. */
 export interface Manifest {

@@ -9,6 +9,7 @@ import {
   verifyManifestSignature,
 } from "./sign";
 import type { Manifest, TrustedKey } from "./types";
+import { generateEcSigningKey } from "./__fixtures__/ec-signing-key";
 
 const base: Manifest = {
   v: 1,
@@ -19,8 +20,8 @@ const base: Manifest = {
   apps: { demo: { en: { hash: "aaa", deltas: { old: "bbb" } } } },
 };
 
-async function setup() {
-  const { kid, publicJwk, secret } = await generateSigningKey();
+async function setup(generate: typeof generateSigningKey | typeof generateEcSigningKey = generateSigningKey) {
+  const { kid, publicJwk, secret } = await generate();
   const key = parseSigningKey(secret);
   const trusted: TrustedKey[] = [{ kid, jwk: publicJwk }];
   return { kid, publicJwk, secret, key, trusted, signed: await signManifest(base, key) };
@@ -33,7 +34,25 @@ describe("signing keys", () => {
     const { kid, publicJwk, key } = await setup();
     expect(key.kid).toBe(kid);
     expect(await jwkThumbprint(publicJwk)).toBe(kid);
-    expect(Object.keys(publicJwk).sort()).toEqual(["crv", "kty", "x", "y"]);
+    expect(publicJwk).toEqual({ kty: "AKP", alg: "ML-DSA-65", pub: expect.any(String) });
+    expect(key.privateJwk).toEqual({ ...publicJwk, priv: expect.any(String) });
+  });
+
+  it("still parses and thumbprints a pre-0.5.0 EC secret", async () => {
+    const { kid, publicJwk, key } = await setup(generateEcSigningKey);
+    expect(key.kid).toBe(kid);
+    expect(await jwkThumbprint(publicJwk)).toBe(kid);
+    expect((key.privateJwk as JsonWebKey).d).toBeTruthy();
+  });
+
+  it("rejects an ML-DSA secret whose seed is malformed or does not derive its pub", async () => {
+    const { secret } = await setup();
+    const decoded = JSON.parse(Buffer.from(secret, "base64url").toString());
+    const other = JSON.parse(Buffer.from((await generateSigningKey()).secret, "base64url").toString());
+    const variant = (over: object) => b64u(JSON.stringify({ ...decoded, ...over }));
+    for (const input of [variant({ priv: "AAAA" }), variant({ priv: "***" }), variant({ priv: undefined }), variant({ pub: other.pub }), variant({ alg: "ML-DSA-44" })]) {
+      expect(() => parseSigningKey(input)).toThrow(/not a valid signing key/);
+    }
   });
 
   it("rejects garbage, wrong curve and missing d without echoing the input", async () => {
@@ -48,7 +67,7 @@ describe("signing keys", () => {
         expect((error as Error).message).not.toContain(input);
       }
     }
-    expect(key.privateJwk.d).toBeTruthy();
+    expect(key.kid).toBeTruthy();
   });
 });
 
@@ -71,8 +90,9 @@ describe("undefined members", () => {
 
 describe("parseTrustedKeys", () => {
   const jwk = { kty: "EC", crv: "P-256", x: "x", y: "y" };
+  const akp = { kty: "AKP", alg: "ML-DSA-65", pub: "p" };
   it("accepts jwk and spki entries and returns a fresh array", () => {
-    const input = [{ kid: "a", jwk }, { kid: "b", spki: "AAAA" }];
+    const input = [{ kid: "a", jwk }, { kid: "b", spki: "AAAA" }, { kid: "c", jwk: akp }];
     const out = parseTrustedKeys(input);
     expect(out).toEqual(input);
     expect(out).not.toBe(input);
@@ -82,6 +102,8 @@ describe("parseTrustedKeys", () => {
     expect(() => parseTrustedKeys([{ kid: "a", jwk: { ...jwk, d: "secret" } }])).toThrow(/PRIVATE key/);
     expect(() => parseTrustedKeys([{ kid: "leaky-kid", jwk: { ...jwk, d: "secret" } }])).toThrow(/^(?!.*leaky-kid)/);
     expect(parseTrustedKeys([{ kid: "a", jwk: { ...jwk, ext: true } }])[0]).toEqual({ kid: "a", jwk });
+    expect(() => parseTrustedKeys([{ kid: "a", jwk: { ...akp, priv: "secret" } }])).toThrow(/PRIVATE key/);
+    expect(parseTrustedKeys([{ kid: "a", jwk: { ...akp, ext: true } }])[0]).toEqual({ kid: "a", jwk: akp });
   });
 
   it.each([
@@ -91,6 +113,8 @@ describe("parseTrustedKeys", () => {
     ["no kid", [{ jwk }]],
     ["no key material", [{ kid: "a" }]],
     ["wrong curve", [{ kid: "a", jwk: { ...jwk, crv: "P-384" } }]],
+    ["other ML-DSA level", [{ kid: "a", jwk: { kty: "AKP", alg: "ML-DSA-44", pub: "p" } }]],
+    ["ML-DSA without pub", [{ kid: "a", jwk: { kty: "AKP", alg: "ML-DSA-65" } }]],
     ["null entry", [null]],
   ])("rejects %s", (_name, value) => {
     expect(() => parseTrustedKeys(value)).toThrow(/publicKeys must be a non-empty array/);
@@ -118,15 +142,34 @@ describe("signManifest / verifyManifestSignature", () => {
   it("verifies with a jwk key, does not mutate the input, and replaces an old signature", async () => {
     const { key, trusted, signed } = await setup();
     expect(base.signature).toBeUndefined();
-    expect(signed.signature?.alg).toBe("ES256");
+    expect(signed.signature?.alg).toBe("ML-DSA-65");
     expect(await verifyManifestSignature(signed, trusted)).toEqual({ ok: true });
     const resigned = await signManifest(signed, key);
     expect(await verifyManifestSignature(resigned, trusted)).toEqual({ ok: true });
   });
 
+  it("signs and verifies ES256 with a pre-0.5.0 EC key", async () => {
+    const { trusted, signed } = await setup(generateEcSigningKey);
+    expect(signed.signature?.alg).toBe("ES256");
+    expect(await verifyManifestSignature(signed, trusted)).toEqual({ ok: true });
+  });
+
+  it("lets the trusted key's type pin the alg, so neither alg verifies under the other's key", async () => {
+    const pq = await setup();
+    const ec = await setup(generateEcSigningKey);
+    const both = [...pq.trusted, ...ec.trusted];
+    expect(await verifyManifestSignature(pq.signed, both)).toEqual({ ok: true });
+    expect(await verifyManifestSignature(ec.signed, both)).toEqual({ ok: true });
+    const relabel = (m: Manifest, kid: string, alg: string) => ({ ...m, signature: { ...m.signature!, kid, alg } }) as Manifest;
+    expect(await verifyManifestSignature(relabel(ec.signed, pq.kid, "ES256"), both)).toEqual({ ok: false, reason: "alg does not match key" });
+    expect(await verifyManifestSignature(relabel(ec.signed, pq.kid, "ML-DSA-65"), both)).toEqual({ ok: false, reason: "malformed signature" });
+    expect(await verifyManifestSignature(relabel(pq.signed, ec.kid, "ML-DSA-65"), both)).toEqual({ ok: false, reason: "alg does not match key" });
+    expect(await verifyManifestSignature(relabel(pq.signed, ec.kid, "ES256"), both)).toEqual({ ok: false, reason: "malformed signature" });
+  });
+
   it("verifies with the same key as spki (base64 and base64url)", async () => {
-    const { publicJwk, kid, signed } = await setup();
-    const pub = await crypto.subtle.importKey("jwk", publicJwk, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]);
+    const { publicJwk, kid, signed } = await setup(generateEcSigningKey);
+    const pub = await crypto.subtle.importKey("jwk", publicJwk as JsonWebKey, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]);
     const der = new Uint8Array(await crypto.subtle.exportKey("spki", pub));
     const std = btoa(String.fromCharCode(...der));
     expect(await verifyManifestSignature(signed, [{ kid, spki: std }])).toEqual({ ok: true });
@@ -149,8 +192,12 @@ describe("signManifest / verifyManifestSignature", () => {
     expect(await reason({ ...signed, signature: { ...sig, sig: "AAAA" } })).toBe("malformed signature");
     expect(await reason({ ...signed, signature: { ...sig, sig: "***" } })).toBe("malformed signature");
     expect(await reason({ ...signed, signature: { ...sig, sig: 7 } })).toBe("malformed signature");
-    expect(await reason(signed, [{ kid, spki: "AAAA" }])).toBe("key import failed");
-    expect(await reason(signed, [{ kid, jwk: { kty: "EC", crv: "P-256", x: "bad", y: "bad" } }])).toBe("key import failed");
+    expect(await reason(signed, [{ kid, spki: "AAAA" }])).toBe("alg does not match key");
+    expect(await reason(signed, [{ kid, jwk: { kty: "AKP", alg: "ML-DSA-65", pub: "AAAA" } }])).toBe("key import failed");
+    expect(await reason(signed, [{ kid, jwk: { kty: "AKP", alg: "ML-DSA-65", pub: "***" } }])).toBe("key import failed");
+    const ec = await setup(generateEcSigningKey);
+    expect(await reason(ec.signed, [{ kid: ec.kid, spki: "AAAA" }])).toBe("key import failed");
+    expect(await reason(ec.signed, [{ kid: ec.kid, jwk: { kty: "EC", crv: "P-256", x: "bad", y: "bad" } }])).toBe("key import failed");
     expect(await reason({ ...signed, buildVersion: "evil" })).toBe("bad signature");
     expect(await reason({ ...signed, sequence: 6 })).toBe("bad signature");
     expect(await reason({ ...signed, expiresAt: "2099-01-01T00:00:00.000Z" })).toBe("bad signature");

@@ -1,5 +1,5 @@
 import { buildCatalogs } from "../build";
-import { jwkThumbprint, parseSigningKey, parseTrustedKeys, SIGNING_KEY_ENV, type SigningKey } from "../sign";
+import { isMlDsaJwk, jwkThumbprint, parseSigningKey, parseTrustedKeys, SIGNING_KEY_ENV, type SigningKey } from "../sign";
 import { aliasesPathFor, readAliasesFile } from "../build/aliases-file";
 import { readConfigFile } from "./config-file";
 import { EXIT_FAILURE, printJson } from "./output";
@@ -84,10 +84,14 @@ export async function runBake(opts: BakeOptions): Promise<BakeResult> {
       fail(`${SIGNING_KEY_ENV} ${why}. Fix: restore the matching secret, or run \`typren-locale keys rotate\` and redeploy apps with the new key.`);
     if ((await jwkThumbprint(priv)) !== signingKey.kid) return mismatch("declares a kid that is not the thumbprint of its own public key");
     const entry = (config.publicKeys ?? []).find((k) => k.kid === signingKey!.kid);
-    if (entry) {
+    if (entry && isMlDsaJwk(priv)) {
+      if (!("jwk" in entry) || !isMlDsaJwk(entry.jwk) || entry.jwk.pub !== priv.pub) {
+        return mismatch(`matches publicKeys entry kid ${signingKey.kid} by name but not by public key`);
+      }
+    } else if (entry) {
       let x: string | undefined;
       let y: string | undefined;
-      if ("jwk" in entry) ({ x, y } = entry.jwk);
+      if ("jwk" in entry) ({ x, y } = entry.jwk as JsonWebKey);
       else {
         try {
           const pub = await globalThis.crypto.subtle.importKey("spki", Buffer.from(entry.spki, "base64url"), { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]);
@@ -96,7 +100,7 @@ export async function runBake(opts: BakeOptions): Promise<BakeResult> {
           return mismatch(`matches a publicKeys entry (kid ${signingKey.kid}) whose spki cannot be imported`);
         }
       }
-      if (x !== priv.x || y !== priv.y) return mismatch(`matches publicKeys entry kid ${signingKey.kid} by name but not by public key`);
+      if (x !== (priv as JsonWebKey).x || y !== (priv as JsonWebKey).y) return mismatch(`matches publicKeys entry kid ${signingKey.kid} by name but not by public key`);
     }
     const trusted = entry !== undefined;
     if (!trusted) {
@@ -167,10 +171,11 @@ export const BAKE_HELP = `usage: typren-locale bake --config <path> --out <dir> 
   publish (buildCatalogs): no-dotted-keys + no-HTML gates, content hashing,
   manifest, and precomputed deltas against prior releases under --out.
 
-  The manifest is signed with the ES256 key in the TYPREN_SIGNING_KEY env var
-  (create one with \`typren-locale keys init\`); its kid must be in the config's
-  publicKeys. With CI=true and no key, bake exits 2. Locally it writes an
-  unsigned manifest with a warning.
+  The manifest is signed with the ML-DSA-65 key (or a pre-0.5.0 ES256 key)
+  in the TYPREN_SIGNING_KEY env var (create one with
+  \`typren-locale keys init\`); its kid must be in the config's publicKeys.
+  With CI=true and no key, bake exits 2. Locally it writes an unsigned
+  manifest with a warning.
 
   --config <path>          Build config file (required).
   --out <dir>               Output directory (required).

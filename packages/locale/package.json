@@ -49,6 +49,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@noble/post-quantum": "^0.7.1",
     "dompurify": "^3.5.0",
     "fflate": "^0.8.3",
     "jsdom": "^31.0.1"
