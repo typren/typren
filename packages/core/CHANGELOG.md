@@ -1,5 +1,15 @@
 # @typren/core
 
+## 0.9.0
+
+### Minor Changes
+
+- f70d428: Root metadata now emits `<meta name="generator" content="Typren">` so tools such as WhatCMS, Wappalyzer and BuiltWith can detect Typren sites. The tag carries no version. Set `generator` on `SeoConfig` to change the content, or to `false` to omit the tag.
+
+### Patch Changes
+
+- a2e818c: Bump runtime dependencies to their latest releases: sharp 0.35.6 (core), lucide-react 1.86.0 and tailwind-merge 3.7.3 (studio).
+
 ## 0.8.0
 
 ### Minor Changes
