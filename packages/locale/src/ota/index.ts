@@ -264,7 +264,8 @@ async function defaultFetch(url: string): Promise<unknown> {
  * Order of operations:
  *
  *  0. Verify the manifest before anything else, memo lookup included: its
- *     ES256 signature must verify against `publicKeys`, `expiresAt` must be
+ *     signature must verify against `publicKeys` (ML-DSA-65, or ES256 for
+ *     an EC kid), `expiresAt` must be
  *     in the future, and `sequence` must not be lower than the last one
  *     accepted for this `app` from this `manifestUrl` (kept in `storage`
  *     under `locale-seq:<app>:<manifestUrl without query or hash>`, so a

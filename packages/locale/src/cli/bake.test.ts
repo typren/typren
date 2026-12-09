@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateSigningKey, SIGNING_KEY_ENV, verifyManifestSignature } from "../sign";
+import { generateEcSigningKey } from "../__fixtures__/ec-signing-key";
 import { printBakeResult, runBake } from "./bake";
 
 function withTmpDir(): string {
@@ -183,12 +184,19 @@ describe("runBake", () => {
     it("compares spki entries by public key: same key passes, another key under the same kid fails", async () => {
       const spkiOf = async (jwk: JsonWebKey) =>
         Buffer.from(await crypto.subtle.exportKey("spki", await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]))).toString("base64url");
-      const other = await generateSigningKey();
-      const good = await withKeys(() => undefined);
+      const other = await generateEcSigningKey();
+      const good = await generateEcSigningKey();
       writeFileSync(configPath, JSON.stringify({ app: "demo", source: { type: "files", dir: sourceDir }, publicKeys: [{ kid: good.kid, spki: await spkiOf(good.publicJwk) }] }));
       expect(await runBake({ configPath, outDir, env: { [SIGNING_KEY_ENV]: good.secret } })).toMatchObject({ ok: true });
       writeFileSync(configPath, JSON.stringify({ app: "demo", source: { type: "files", dir: sourceDir }, publicKeys: [{ kid: good.kid, spki: await spkiOf(other.publicJwk) }] }));
       expect(await runBake({ configPath, outDir, env: { [SIGNING_KEY_ENV]: good.secret } })).toMatchObject({ ok: false, exitCode: 2 });
+    });
+
+    it("rejects an ML-DSA secret whose kid names an EC spki entry", async () => {
+      const key = await withKeys((k) => [{ kid: k.kid, spki: "AAAA" }]);
+      const result = await runBake({ configPath, outDir, env: { [SIGNING_KEY_ENV]: key.secret } });
+      expect(result).toMatchObject({ ok: false, exitCode: 2 });
+      expect(!result.ok && result.error).toContain("not by public key");
     });
 
     it("rejects a config without publicKeys", async () => {

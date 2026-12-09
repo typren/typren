@@ -92,8 +92,9 @@ The verified content is merged additively onto baked, cached, and returned.
 
 ### Signed manifests
 
-`bake` signs the manifest with ECDSA P-256 (ES256) when the `TYPREN_SIGNING_KEY`
-env var is set. The signature covers every manifest field except the
+`bake` signs the manifest with ML-DSA-65 (FIPS 204, post-quantum) when the
+`TYPREN_SIGNING_KEY` env var is set. Keys made before 0.5.0 are ECDSA P-256 and
+still sign and verify as ES256; see "Moving to post-quantum keys" below. The signature covers every manifest field except the
 signature itself: `buildVersion`, a monotonic `sequence`, `issuedAt`,
 `expiresAt`, and every catalog and delta hash. It carries a `kid`, the RFC 7638
 thumbprint of the public key. `loadMessages` verifies the manifest before
@@ -129,6 +130,28 @@ is ignored and reported. Hybrid shells (Capacitor serves production from
 `localhost` over `capacitor:` or `https:` with no port, Electron and similar
 may differ) are excluded by the protocol and port checks, but still gate the
 flag on a dev-build constant and never leave it on in a release.
+
+#### Moving to post-quantum keys
+
+From 0.5.0, `keys init` and `keys rotate` make ML-DSA-65 keys. A public key is
+a JOSE `AKP` JWK (`{ kty: "AKP", alg: "ML-DSA-65", pub }`, about 2.6 KB of
+base64url), and a signature is 3309 bytes, so the manifest grows by about
+4.4 KB. Each trusted key's type decides the algorithm: an ML-DSA kid only
+accepts an ML-DSA-65 signature and an EC kid only an ES256 one, so a manifest
+cannot downgrade itself by changing its `alg`.
+
+An existing EC key keeps signing and verifying. To move a channel off it
+without breaking deployed apps:
+
+1. Upgrade `@typren/locale` to 0.5.0 or later in the app and in CI. Apps on an
+   older version cannot verify ML-DSA signatures.
+2. Run `typren-locale keys rotate --config <path>`. The EC key stays trusted
+   and the new ML-DSA key joins `publicKeys`.
+3. Rebuild and deploy every app with the new `publicKeys`.
+4. Once no deployed build still needs the EC key alone, switch the
+   `TYPREN_SIGNING_KEY` CI secret to the new key.
+5. Remove the EC entry from `publicKeys` in a later release. Until then, the
+   EC key is the weak link: anyone who can forge ES256 can still sign for it.
 
 The device also keeps a placeholder gate: an OTA value whose `{var}` set
 differs from the baked string for the same key is dropped and the baked value
@@ -256,7 +279,7 @@ The package ships a `typren-locale` bin with eleven verbs and a compat layer:
   hashed catalogs, precomputed deltas, signed manifest. Alias copies are
   added before the gates and hashing, so the signed manifest covers them.
 - `keys init|rotate --config <path> [--out <file>]` — generates an
-  ES256 key pair, adds the public key to the config's `publicKeys`, and prints
+  ML-DSA-65 key pair, adds the public key to the config's `publicKeys`, and prints
   the private key once for the `TYPREN_SIGNING_KEY` CI secret (or writes it to
   `--out`, mode 600, refused inside the repository). `rotate` adds a key and
   keeps the old ones trusted.
