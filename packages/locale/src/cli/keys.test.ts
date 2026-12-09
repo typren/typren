@@ -31,8 +31,7 @@ describe("runKeys", () => {
     if (!result.ok) return;
     expect(read()).toContain('"token": "${TOKEN}"');
     expect(parseSigningKey(result.secret!).kid).toBe(result.kid);
-    expect(JSON.parse(read()).publicKeys).toEqual([{ kid: result.kid, jwk: expect.objectContaining({ kty: "EC", crv: "P-256" }) }]);
-    expect(JSON.parse(read()).publicKeys[0].jwk.d).toBeUndefined();
+    expect(JSON.parse(read()).publicKeys).toEqual([{ kid: result.kid, jwk: { kty: "AKP", alg: "ML-DSA-65", pub: expect.any(String) } }]);
   });
 
   it("init twice and rotate-before-init exit 2", async () => {

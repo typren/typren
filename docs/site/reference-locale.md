@@ -14,8 +14,9 @@ Core primitives shared by the build and runtime sides: catalog resolution/interp
 | Export | Signature | Notes |
 |---|---|---|
 | `Catalog`, `Manifest`, `ManifestEntry`, `Delta` (types) | — | Shared shapes: `Catalog` is a nested `Record<string, string \| Catalog>`; `Manifest` is `{ v: 1; buildVersion: string; sequence?: number; issuedAt?: string; expiresAt?: string; apps: Record<string, Record<string, ManifestEntry>>; signature?: ManifestSignature }`; `Delta` is `{ changed: Record<string, string>; removed: string[] }`. |
-| `TrustedKey` (type) | `{ kid: string; jwk: JsonWebKey } \| { kid: string; spki: string }` | A public ES256 key the app trusts to sign manifests: a public JWK, or a base64url SPKI. |
-| `ManifestSignature` (type) | `{ alg: "ES256"; kid: string; sig: string }` | `sig` is the base64url raw r\|\|s signature over `manifestSigningInput(manifest)`. |
+| `TrustedKey` (type) | `{ kid: string; jwk: MlDsaPublicJwk \| JsonWebKey } \| { kid: string; spki: string }` | A public key the app trusts to sign manifests: an ML-DSA-65 `AKP` JWK, or a pre-0.5.0 EC P-256 JWK or base64url SPKI. The key's type decides the accepted `alg`. |
+| `MlDsaPublicJwk` (type) | `{ kty: "AKP"; alg: "ML-DSA-65"; pub: string }` | An ML-DSA-65 public key; `pub` is the base64url raw public key. |
+| `ManifestSignature` (type) | `{ alg: "ML-DSA-65" \| "ES256"; kid: string; sig: string }` | `sig` is the base64url raw signature over `manifestSigningInput(manifest)`: 3309 bytes for ML-DSA-65, r\|\|s for ES256. |
 | `verifyManifestSignature(manifest, trusted)` | `(manifest: Manifest, trusted: readonly TrustedKey[]) => Promise<{ ok: true } \| { ok: false; reason: string }>` | Checks the signature against the trusted key with the manifest's `kid`. Never throws. Does not check expiry or sequence; `loadMessages` does. |
 | `manifestSigningInput(manifest)` | `(manifest: Manifest) => Uint8Array` | The exact bytes signed: sorted-key JSON of every field except `signature`. |
 | `resolve(catalog, key)` | `(catalog: Catalog, key: string) => { value: string } \| undefined` | Dot-path lookup, e.g. `"Namespace.KeyName"`. |
@@ -62,9 +63,9 @@ The CI-side build: ingest, publish gates, and content-addressed output.
 | `BuildConfig` (type) | `{ app: string; source: SourceConfig; defaultLocale?: string; publicKeys?: TrustedKey[] }` | The committed build-config file shape; carries `"${VAR}"` placeholders, no secret values. |
 | `resolveConfigEnv(config, env?)` | `(config: T, env?: Record<string, string \| undefined>) => T` | Recursively interpolates `"${VAR}"` placeholders in every string leaf against `env` (default `process.env`). |
 | `readPublicKeys(configPath)` | `(configPath: string) => TrustedKey[]` | Reads and validates the `publicKeys` of a committed build config, for embedding in the app at build time (bundler `define`) and passing to `loadMessages`. Throws on a missing file, bad JSON or an invalid key. |
-| `generateSigningKey()` | `() => Promise<{ kid: string; publicJwk: JsonWebKey; secret: string }>` | New ES256 (ECDSA P-256) key pair. `secret` is the value for the `TYPREN_SIGNING_KEY` env var; `kid` is the RFC 7638 thumbprint of the public key. |
+| `generateSigningKey()` | `() => Promise<{ kid: string; publicJwk: MlDsaPublicJwk; secret: string }>` | New ML-DSA-65 (FIPS 204) key pair. `secret` is the value for the `TYPREN_SIGNING_KEY` env var; `kid` is the RFC 7638 thumbprint of the public key. |
 | `parseSigningKey(secret)` | `(secret: string) => SigningKey` | Decodes a `TYPREN_SIGNING_KEY` value. Throws an error naming the problem, never echoing the input. |
-| `signManifest(manifest, key)` | `(manifest: Manifest, key: SigningKey) => Promise<Manifest>` | Returns the manifest with a `signature` (`{ alg: "ES256", kid, sig }`) over every other field. |
+| `signManifest(manifest, key)` | `(manifest: Manifest, key: SigningKey) => Promise<Manifest>` | Returns the manifest with a `signature` (`{ alg, kid, sig }`) over every other field: `alg` is `"ML-DSA-65"`, or `"ES256"` for a pre-0.5.0 EC key. |
 | `SIGNING_KEY_ENV`, `SigningKey` | `"TYPREN_SIGNING_KEY"`, `{ kid: string; privateJwk: JsonWebKey }` | |
 | `collectEnvVarNames(config)` | `(config: unknown) => string[]` | Every distinct `"${VAR}"` name referenced anywhere in `config`, so every missing var can be reported at once instead of failing on the first. |
 | `FilesSourceConfig` (type) | `{ type: "files"; dir: string; langMap?: Record<string, string> }` | Config for the reference fs provider: one `<locale>.json` per locale. |
@@ -86,7 +87,7 @@ The CI-side build: ingest, publish gates, and content-addressed output.
 | `buildVersion` | `string` | required | |
 | `outDir` | `string` | `"dist"` (relative to cwd) | |
 | `deltaHistorySize` | `number` | `5` | How many past releases to keep precomputed delta files for. |
-| `signingKey` | `SigningKey` | none | Signs the manifest (ES256). Without it the manifest is unsigned and a warning is printed; devices reject it unless `insecureDevMode` applies. Use `parseSigningKey(process.env.TYPREN_SIGNING_KEY)`. |
+| `signingKey` | `SigningKey` | none | Signs the manifest (ML-DSA-65, or ES256 for a pre-0.5.0 EC key). Without it the manifest is unsigned and a warning is printed; devices reject it unless `insecureDevMode` applies. Use `parseSigningKey(process.env.TYPREN_SIGNING_KEY)`. |
 | `expiresInDays` | `number` | `30` | Manifest lifetime. Every bake stamps `sequence` (monotonic per app), `issuedAt` and `expiresAt`. Must be positive. |
 | `aliases` | `AliasMap` | none | Validated, then every old key is added to every locale catalog as a copy of its target, before the gates and hashing. |
 | `defaultLocale` | `string` | closest to `"en"` over sorted locales | The catalog alias targets are checked against. |
@@ -106,7 +107,7 @@ Framework-agnostic runtime loading: fetch the OTA delta or catalog, verify it, m
 | Export | Signature | Notes |
 |---|---|---|
 | `loadMessages(options)` | `(options: LoadMessagesOptions) => Promise<Catalog>` | Fail-safe: any fetch, parse, or verification failure resolves to `bakedCatalog` — a bad OTA payload can only skip the update, never break the app. See the flow below. |
-| `TrustedKey` (type) | `{ kid: string; jwk: JsonWebKey } \| { kid: string; spki: string }` | Re-exported from the main entry; see there. |
+| `TrustedKey` (type) | `{ kid: string; jwk: MlDsaPublicJwk \| JsonWebKey } \| { kid: string; spki: string }` | Re-exported from the main entry; see there. |
 | `injectInto(catalog, setMessages)` | `(catalog: Catalog, setMessages: (catalog: Catalog) => void) => void` | Framework-agnostic injection helper: calls `setMessages` with a NEW object reference, for engines that gate re-renders on reference equality. |
 | `clearLoadMessagesMemo()` | `() => void` | Clears the module-level merge memo. Test-only. |
 | `KVStorage` (type) | `{ getItem(key): string \| null; setItem(key, value): void; removeItem?(key): void; key?(index): string \| null; readonly length?: number }` | Shaped like `localStorage`; `removeItem`/`key`/`length` are optional and only enable best-effort eviction of stale cache entries when present. |

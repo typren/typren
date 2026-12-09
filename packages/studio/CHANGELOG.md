@@ -1,5 +1,13 @@
 # @typren/studio
 
+## 0.9.0
+
+### Patch Changes
+
+- Updated dependencies [a2e818c]
+- Updated dependencies [f70d428]
+  - @typren/core@0.9.0
+
 ## 0.8.0
 
 ### Patch Changes

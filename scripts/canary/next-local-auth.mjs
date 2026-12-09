@@ -104,7 +104,10 @@ try {
   failed++;
   console.error(`FAIL ${e instanceof Error ? e.message : e}`);
 } finally {
+  // next dev recreates .next/dev while it shuts down, so delete only after it exits, with retries.
+  const exited = new Promise((ok) => (server.exitCode !== null ? ok() : server.once("exit", ok)));
   server.kill("SIGTERM");
-  rmSync(dir, { recursive: true, force: true });
+  await Promise.race([exited, sleep(10_000)]);
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
 }
 process.exit(failed ? 1 : 0);

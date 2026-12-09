@@ -25,7 +25,7 @@ await buildCatalogs("./locales", {
 });
 ```
 
-Manifests are signed (ES256) and devices only accept ones signed by a key in `publicKeys`. Run `npx typren-locale keys init --config locale.config.json` once, store the printed value as the `TYPREN_SIGNING_KEY` CI secret, and pass `publicKeys: readPublicKeys("locale.config.json")` (from `@typren/locale/build`, embedded at build time) to `loadMessages`. Or run `typren-locale bake`, which does the signing for you.
+Manifests are signed with post-quantum ML-DSA-65 (pre-0.5.0 EC keys still sign ES256) and devices only accept ones signed by a key in `publicKeys`. Run `npx typren-locale keys init --config locale.config.json` once, store the printed value as the `TYPREN_SIGNING_KEY` CI secret, and pass `publicKeys: readPublicKeys("locale.config.json")` (from `@typren/locale/build`, embedded at build time) to `loadMessages`. Or run `typren-locale bake`, which does the signing for you.
 
 ## Renaming keys
 

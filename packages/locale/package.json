@@ -1,6 +1,6 @@
 {
   "name": "@typren/locale",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Localization delivery for typren and beyond: baked catalogs at build plus an OTA delta channel. Content-addressed sha256 catalogs, a small mutable manifest, no-remove merge, placeholder-compat and no-HTML publish gates, provider-agnostic ingest (LocaleSourceProvider port), fail-to-baked runtime client, and Vue injectors.",
   "keywords": [
     "i18n",
@@ -49,6 +49,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@noble/post-quantum": "^0.7.1",
     "dompurify": "^3.5.0",
     "fflate": "^0.8.3",
     "jsdom": "^31.0.1"
@@ -63,7 +64,7 @@
   },
   "devDependencies": {
     "@types/jsdom": "^30.0.0",
-    "@types/node": "^26.6.10",
+    "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "vue": "^3.5.46"
   },

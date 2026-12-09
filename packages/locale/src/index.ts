@@ -1,4 +1,4 @@
-export type { Catalog, Manifest, ManifestEntry, Delta, TrustedKey, ManifestSignature } from "./types";
+export type { Catalog, Manifest, ManifestEntry, Delta, TrustedKey, ManifestSignature, MlDsaPublicJwk } from "./types";
 export { verifyManifestSignature, manifestSigningInput } from "./sign";
 export { resolve, interpolate, t, getClosestLocale } from "./locale";
 export type {
