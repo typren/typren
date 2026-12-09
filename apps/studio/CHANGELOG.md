@@ -1,5 +1,14 @@
 # @typren/studio-local
 
+## 0.2.7
+
+### Patch Changes
+
+- Updated dependencies [7318eb1]
+- Updated dependencies [d835d96]
+  - @typren/core@0.9.1
+  - @typren/studio@0.9.1
+
 ## 0.2.6
 
 ### Patch Changes
