@@ -89,7 +89,7 @@ export function InlineRename({
     if (keep && el.firstChild && value.endsWith(keep)) range.setEnd(el.firstChild, value.length - keep.length);
     window.getSelection()?.removeAllRanges();
     window.getSelection()?.addRange(range);
-  }, [editing]);
+  }, [editing, value, keep]);
   const finish = (commit: boolean) => {
     const el = ref.current!;
     const next = el.textContent?.trim() ?? "";

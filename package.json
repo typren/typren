@@ -11,7 +11,7 @@
   ],
   "scripts": {
     "typecheck": "bun run --filter '*' typecheck",
-    "lint": "oxlint",
+    "lint": "oxlint --disable-nested-config",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "coverage:new": "node scripts/coverage-new-code.mjs",
@@ -43,7 +43,7 @@
     "vitest": "^5.1.2"
   },
   "lint-staged": {
-    "*.{ts,tsx,mjs}": "oxlint --fix --no-error-on-unmatched-pattern"
+    "*.{ts,tsx,mjs}": "oxlint --fix --disable-nested-config --no-error-on-unmatched-pattern"
   },
   "dependencies": {
     "@types/react-dom": "^19.3.0",
