@@ -30,6 +30,15 @@ describe("buildRootMetadata", () => {
     expect(metadata.openGraph?.images).toEqual(["/og.png"]);
   });
 
+  it("emits the Typren generator tag by default, without a version", () => {
+    expect(buildRootMetadata(config).generator).toBe("Typren");
+  });
+
+  it("lets a site override or omit the generator tag", () => {
+    expect(buildRootMetadata({ ...config, generator: "Acme" }).generator).toBe("Acme");
+    expect("generator" in buildRootMetadata({ ...config, generator: false })).toBe(false);
+  });
+
   it("omits template/images when the config doesn't set them", () => {
     const bare: SeoConfig = {
       siteUrl: config.siteUrl,
