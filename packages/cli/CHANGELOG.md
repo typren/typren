@@ -1,5 +1,12 @@
 # typren
 
+## 0.9.1
+
+### Patch Changes
+
+- Updated dependencies [7318eb1]
+  - @typren/core@0.9.1
+
 ## 0.9.0
 
 ### Patch Changes
