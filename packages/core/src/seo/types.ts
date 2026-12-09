@@ -48,6 +48,8 @@ export type SeoConfig = {
   entityDescription: string;
   defaultTitle: string;
   defaultDescription: string;
+  /** `<meta name="generator">` content. Defaults to "Typren"; `false` omits the tag. */
+  generator?: string | false;
   /** e.g. "%s | Acme Inc". Omit for no template (title used as-is). */
   titleTemplate?: string;
   /** Slug served at the site root, e.g. "home": its canonical is "/" rather

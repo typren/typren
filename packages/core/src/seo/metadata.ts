@@ -15,6 +15,8 @@ export function buildRootMetadata(config: SeoConfig): Metadata {
       ? { default: config.defaultTitle, template: config.titleTemplate }
       : config.defaultTitle,
     description: config.defaultDescription,
+    // Lets WhatCMS, Wappalyzer and BuiltWith detect Typren sites; no version on purpose.
+    ...(config.generator === false ? {} : { generator: config.generator ?? "Typren" }),
     openGraph: {
       type: "website",
       siteName: config.siteName,
