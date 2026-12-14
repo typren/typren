@@ -60,7 +60,15 @@ export const stringifyMatter = (body: string, data: object): string => {
   // bundled js-yaml dump (its own docs: "options to pass to gray-matter and
   // js-yaml"), but its shipped .d.ts doesn't declare js-yaml's own options.
   const noRefs = { noRefs: true } as Parameters<typeof matter.stringify>[2];
-  const raw = matter.stringify(body, data, noRefs);
+  // A string body is parsed as a whole file first, so a body opening with
+  // `---` (a markdown thematic break) would be read as front matter and lost.
+  // Passing it as a parsed file keeps it as content.
+  const file = { content: body } as unknown as Parameters<typeof matter.stringify>[0];
+  let raw = matter.stringify(file, data, noRefs);
+  // With empty data gray-matter writes no delimiters, so that same body would
+  // read back as front matter; an empty block in front keeps it content.
+  const bodyOnly = body.endsWith("\n") ? body : `${body}\n`;
+  if (raw === bodyOnly && body.startsWith("---")) raw = `---\n---\n${raw}`;
   parseMatter(raw);
   return raw;
 };
