@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, it, expect } from "vitest";
 import { blocksToMarkdown, blocksToSegments, pageRecordFrom, richTextToMarkdown, type NotionBlock } from "./notion-blocks";
 
@@ -333,5 +334,49 @@ describe("code blocks nested in lists", () => {
       for (const line of codeLines) expect(line.startsWith("  ")).toBe(true);
       expect(out.split("\n").some((l) => l.startsWith("<div"))).toBe(false);
     }
+  });
+});
+
+describe("properties", () => {
+  const paragraph = (s: string) => block("paragraph", { rich_text: text(s) });
+  // Prose text without annotations or links, the only rich-text shape whose markdown is exactly predictable.
+  const plainText = fc.string({ unit: "grapheme" });
+  // Matches the converter's own directive-name rule.
+  const directiveName = fc.stringMatching(/^[A-Za-z0-9_-]{1,12}$/);
+
+  it("blocksToSegments keeps every non-directive block, in order, as one prose segment", () => {
+    fc.assert(
+      fc.property(fc.array(plainText, { minLength: 1 }), (texts) => {
+        const blocks = texts.map(paragraph);
+        const segments = blocksToSegments(blocks);
+        expect(segments).toHaveLength(1);
+        expect(segments[0]).toEqual({ kind: "prose", blocks });
+      })
+    );
+  });
+
+  it("a `::name` code block carrying JSON props is recovered as a component segment with those props", () => {
+    const props = fc.dictionary(fc.string({ minLength: 1 }).filter((k) => k !== "__proto__"), fc.jsonValue(), { maxKeys: 4 });
+    fc.assert(
+      fc.property(directiveName, props, (name, p) => {
+        const raw = `::${name}\n${JSON.stringify(p, null, 2)}`;
+        const segments = blocksToSegments([block("code", { rich_text: text(raw) })]);
+        expect(segments).toEqual([{ kind: "component", name, props: JSON.parse(JSON.stringify(p)) }]);
+      })
+    );
+  });
+
+  it("blocksToMarkdown never throws and never emits raw markup from paragraph text", () => {
+    fc.assert(
+      fc.property(fc.array(plainText), (texts) => {
+        const out = blocksToMarkdown(texts.map(paragraph));
+        expect(out).not.toMatch(/[<>]/);
+      })
+    );
+  });
+
+  it("blocksToMarkdown never throws on arbitrary block types", () => {
+    const arbBlock = fc.record({ id: fc.string(), type: fc.string() }) as fc.Arbitrary<NotionBlock>;
+    fc.assert(fc.property(fc.array(arbBlock), (blocks) => typeof blocksToMarkdown(blocks) === "string"));
   });
 });

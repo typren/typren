@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { FORMAT_NAMES, PLURAL_CATEGORIES, TYPREN_FEATURES, parseValue, pluralFamily } from "./formats";
 
@@ -172,5 +173,52 @@ describe("pluralFamily", () => {
   it("rejects non-families", () => {
     expect(pluralFamily("_one")).toBeUndefined();
     expect(pluralFamily("a.b")).toBeUndefined();
+  });
+});
+
+describe("properties", () => {
+  // Plain prose with no braces, quotes, markup or format-special characters, so only the placeholders are syntax.
+  const prose = fc.string({ unit: fc.constantFrom(..."abcXYZ é日本😀 .,!?:;-") });
+  const name = fc.stringMatching(/^[A-Za-z0-9_]{1,8}$/);
+  const message = fc.array(fc.tuple(prose, name), { minLength: 1, maxLength: 5 });
+  const wrappers: Record<(typeof FORMAT_NAMES)[number], (n: string) => string> = {
+    icu: (n) => `{${n}}`,
+    "vue-i18n": (n) => `{${n}}`,
+    i18next: (n) => `{{${n}}}`,
+    typren: (n) => `{${n}}`,
+  };
+
+  for (const format of FORMAT_NAMES) {
+    it(`${format}: parseValue reports exactly the placeholders a generated message contains, with no errors`, () => {
+      fc.assert(
+        fc.property(message, prose, (parts, tail) => {
+          const value = parts.map(([p, n]) => p + wrappers[format](n)).join("") + tail;
+          const parsed = parseValue(format, value);
+          expect(parsed.errors).toEqual([]);
+          expect(parsed.placeholders).toEqual([...new Set(parts.map(([, n]) => n))].sort());
+        })
+      );
+    });
+  }
+
+  it("icu: a generated plural reports its argument and its option keys, sorted", () => {
+    const options = fc.subarray(PLURAL_CATEGORIES.filter((c) => c !== "other")).map((o) => [...o, "other"]);
+    fc.assert(
+      fc.property(name, options, prose, (arg, opts, body) => {
+        const value = `{${arg}, plural, ${opts.map((o) => `${o} {# ${body}}`).join(" ")}}`;
+        const parsed = parseValue("icu", value);
+        expect(parsed.errors).toEqual([]);
+        expect(parsed.selects).toEqual([{ arg, type: "plural", options: [...opts].sort() }]);
+      })
+    );
+  });
+
+  it("parseValue never throws on arbitrary text, for every format", () => {
+    fc.assert(
+      fc.property(fc.constantFrom(...FORMAT_NAMES), fc.string({ unit: "binary" }), (format, s) => {
+        const parsed = parseValue(format, s);
+        expect(parsed.placeholders).toEqual([...parsed.placeholders].sort());
+      })
+    );
   });
 });
