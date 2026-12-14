@@ -1,5 +1,7 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { nameError, slugError } from "./names";
+import { slugify } from "./store";
 
 describe("slugError", () => {
   it("explains each rule a slug segment breaks, else null", () => {
@@ -22,5 +24,42 @@ describe("nameError", () => {
     expect(nameError("a b", [])).toBe("Use letters, numbers, - and _ only.");
     expect(nameError("a", ["a.webp"], ".webp")).toBe("That name is already used here.");
     expect(nameError("a_b.webp", ["a.webp"], ".webp")).toBeNull();
+  });
+});
+
+describe("slug properties", () => {
+  it("slugError rejects path traversal, separators and uppercase", () => {
+    const bad = fc.constantFrom("/", "\\", ".", "..", "%2e", "\0", " ", "A", ":");
+    fc.assert(
+      fc.property(fc.stringMatching(/^[a-z0-9]{0,6}$/), bad, fc.stringMatching(/^[a-z0-9]{0,6}$/), (a, b, c) => {
+        expect(slugError(`${a}${b}${c}`, [])).not.toBeNull();
+      }),
+    );
+  });
+
+  it("slugError accepts lowercase alphanumeric-and-dash slugs and rejects taken ones", () => {
+    fc.assert(
+      fc.property(fc.stringMatching(/^[a-z0-9][a-z0-9-]{0,63}$/), (s) => {
+        expect(slugError(s, [])).toBeNull();
+        expect(slugError(s, [s])).not.toBeNull();
+      }),
+    );
+  });
+
+  // slugify does not cap length, so a long title can still fail slugError's 64-character limit.
+  it("slugify output is empty or a slug slugError accepts up to the length cap", () => {
+    fc.assert(
+      fc.property(fc.string({ unit: "binary" }), (s) => {
+        const slug = slugify(s);
+        expect(slug).toMatch(/^([a-z0-9]+(-[a-z0-9]+)*)?$/);
+        if (slug && slug.length <= 64) expect(slugError(slug, [])).toBeNull();
+      }),
+    );
+  });
+
+  it("slugify is idempotent", () => {
+    fc.assert(fc.property(fc.string({ unit: "binary" }), (s) => {
+      expect(slugify(slugify(s))).toBe(slugify(s));
+    }));
   });
 });

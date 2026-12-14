@@ -1,5 +1,8 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { supabaseAuthAdapter, type SupabaseUser } from "./supabase";
+
+const ACTIONS = ["read", "saveDraft", "discardDraft", "publish", "createPage", "renamePage", "deletePage", "uploadMedia", "deleteMedia", "admin"] as const;
 
 const client = (user: SupabaseUser | null, error: unknown = null) => ({
   auth: { getUser: async () => ({ data: { user }, error }) },
@@ -113,5 +116,29 @@ describe("supabaseAuthAdapter", () => {
     });
     expect(await adapter.authorize({ action: "read" })).toBe(false);
     expect(await adapter.getUser!({ action: "read" })).toBeNull();
+  });
+});
+
+describe("properties", () => {
+  const thrown = fc.oneof(
+    fc.anything(),
+    fc.constant(undefined),
+    fc.string().map((m) => new Error(m))
+  );
+  const actions = fc.constantFrom(...ACTIONS);
+  // Both shapes of a failing async lookup: a rejected promise, and an async function that throws.
+  const failing = (value: unknown, viaReject: boolean) => (viaReject ? () => Promise.reject(value) : async () => { throw value; });
+
+  it("supabaseAuthAdapter authorize() is false for every action when identity resolution throws any value", async () => {
+    await fc.assert(
+      fc.asyncProperty(thrown, fc.boolean(), actions, async (value, viaReject, action) => {
+        const adapter = supabaseAuthAdapter({
+          client: { auth: { getUser: failing(value, viaReject) } },
+          allowedRoles: ["editor"],
+          adminRoles: ["admin"],
+        });
+        expect(await adapter.authorize({ action })).toBe(false);
+      })
+    );
   });
 });

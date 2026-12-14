@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   generateSigningKey,
@@ -211,5 +212,72 @@ describe("signManifest / verifyManifestSignature", () => {
     expect(r.ok).toBe(false);
     const r2 = await verifyManifestSignature({ ...base, signature: { kid: "k", alg: "ES256", sig: "x" }, get sequence(): number { throw new Error("boom"); } } as unknown as Manifest, trusted);
     expect(r2).toEqual({ ok: false, reason: "verify error: boom" });
+  });
+});
+
+describe("properties", () => {
+  // ML-DSA signing is slow, so each property runs few cases.
+  const runs = { numRuns: 20 };
+  const word = fc.stringMatching(/^[a-z0-9]{1,8}$/);
+  const manifest: fc.Arbitrary<Manifest> = fc.record({
+    v: fc.constant(1 as const),
+    buildVersion: fc.string(),
+    sequence: fc.nat(),
+    issuedAt: fc.date({ min: new Date("2000-01-01"), max: new Date("2100-01-01"), noInvalidDate: true }).map((d) => d.toISOString()),
+    expiresAt: fc.date({ min: new Date("2000-01-01"), max: new Date("2100-01-01"), noInvalidDate: true }).map((d) => d.toISOString()),
+    apps: fc.dictionary(
+      word,
+      fc.dictionary(word, fc.record({ hash: fc.string({ minLength: 1 }), deltas: fc.option(fc.dictionary(word, fc.string()), { nil: undefined }) }), { minKeys: 1 }),
+      { minKeys: 1 }
+    ),
+  });
+  const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
+  const text = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+  it("verifies any signed manifest, whatever its key insertion order", async () => {
+    const { key, trusted } = await setup();
+    await fc.assert(
+      fc.asyncProperty(manifest, async (m) => {
+        const signed = await signManifest(m, key);
+        expect(await verifyManifestSignature(signed, trusted)).toEqual({ ok: true });
+        const reordered = Object.fromEntries(Object.entries(signed).reverse()) as Manifest;
+        expect(await verifyManifestSignature(reordered, trusted)).toEqual({ ok: true });
+      }),
+      runs
+    );
+  });
+
+  it("rejects a signature with any one byte changed", async () => {
+    const { key, trusted } = await setup();
+    await fc.assert(
+      fc.asyncProperty(manifest, fc.nat(), fc.integer({ min: 1, max: 255 }), async (m, at, mask) => {
+        const signed = await signManifest(m, key);
+        const sig = bytes(signed.signature!.sig);
+        sig[at % sig.length] ^= mask;
+        const forged = { ...signed, signature: { ...signed.signature!, sig: text(sig) } };
+        expect((await verifyManifestSignature(forged, trusted)).ok).toBe(false);
+      }),
+      runs
+    );
+  });
+
+  it("rejects a manifest whose signed payload changed in any field", async () => {
+    const { key, trusted } = await setup();
+    await fc.assert(
+      fc.asyncProperty(manifest, fc.string({ minLength: 1 }), fc.constantFrom("buildVersion", "sequence", "expiresAt", "hash"), async (m, extra, field) => {
+        const signed = await signManifest(m, key);
+        const tampered: Manifest = { ...signed };
+        if (field === "buildVersion") tampered.buildVersion += extra;
+        else if (field === "sequence") tampered.sequence = signed.sequence! + 1;
+        else if (field === "expiresAt") tampered.expiresAt = new Date(Date.parse(signed.expiresAt!) + 1000).toISOString();
+        else {
+          const [app, langs] = Object.entries(signed.apps)[0];
+          const [lang, entry] = Object.entries(langs)[0];
+          tampered.apps = { ...signed.apps, [app]: { ...langs, [lang]: { ...entry, hash: entry.hash + extra } } };
+        }
+        expect((await verifyManifestSignature(tampered, trusted)).ok).toBe(false);
+      }),
+      runs
+    );
   });
 });

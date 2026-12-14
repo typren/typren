@@ -1,5 +1,6 @@
+import fc from "fast-check";
 import { describe, expect, it, afterEach, beforeEach, vi } from "vitest";
-import { localAuth as rawLocalAuth } from "./local";
+import { isForwardedRequest, localAuth as rawLocalAuth } from "./local";
 
 // Outside a Next request the default forwarded-header check fails closed, so
 // tests that aren't about it opt out; the forwarding tests use the default.
@@ -200,5 +201,77 @@ describe("localAuth", () => {
         expect(await adapter.getUser!({ action: "read" })).toBeNull();
       }
     });
+  });
+});
+
+describe("properties", () => {
+  const ACTIONS = ["read", "saveDraft", "discardDraft", "publish", "createPage", "renamePage", "deletePage", "uploadMedia", "deleteMedia", "admin"] as const;
+  const thrown = fc.oneof(
+    fc.anything(),
+    fc.constant(undefined),
+    fc.string().map((m) => new Error(m))
+  );
+  const value = fc.string({ unit: fc.integer({ min: 0x20, max: 0x7e }).map((c) => String.fromCharCode(c)) });
+  const casing = (name: string) =>
+    fc
+      .array(fc.boolean(), { minLength: name.length, maxLength: name.length })
+      .map((flags) => [...name].map((c, i) => (flags[i] ? c.toUpperCase() : c)).join(""));
+  const publicIp = fc.ipV4().filter((ip) => !ip.startsWith("127."));
+  const loopbackIp = fc.constantFrom("127.0.0.1", "127.9.8.7", "::1", "::ffff:127.0.0.1", " ::1 ");
+
+  it("flags any Forwarded or X-Real-IP header, in any header-name case and with any value", () => {
+    fc.assert(
+      fc.property(fc.constantFrom("forwarded", "x-real-ip").chain(casing), value, (name, v) => {
+        expect(isForwardedRequest(new Headers({ [name]: v }))).toBe(true);
+      })
+    );
+  });
+
+  it("flags an X-Forwarded-For list that holds a non-loopback hop anywhere", () => {
+    fc.assert(
+      fc.property(fc.array(loopbackIp, { maxLength: 3 }), publicIp, fc.array(loopbackIp, { maxLength: 3 }), (before, hop, after) => {
+        expect(isForwardedRequest(new Headers({ "X-Forwarded-For": [...before, hop, ...after].join(",") }))).toBe(true);
+      })
+    );
+  });
+
+  it("flags an X-Forwarded-Host list that holds a non-loopback host anywhere", () => {
+    const loopbackHost = fc.constantFrom("localhost:3000", "127.0.0.1", "[::1]:3000", "app.LOCALHOST", "LocalHost");
+    const publicHost = fc.domain().filter((d) => !d.toLowerCase().endsWith(".localhost"));
+    fc.assert(
+      fc.property(fc.array(loopbackHost, { maxLength: 3 }), publicHost, fc.array(loopbackHost, { maxLength: 3 }), (before, host, after) => {
+        expect(isForwardedRequest(new Headers({ "x-forwarded-host": [...before, host, ...after].join(", ") }))).toBe(true);
+      })
+    );
+  });
+
+  it("does not flag loopback-only X-Forwarded-* headers with any X-Forwarded-Proto value", () => {
+    fc.assert(
+      fc.property(fc.array(loopbackIp, { minLength: 1, maxLength: 4 }), value, (ips, proto) => {
+        const headers = new Headers({ "x-forwarded-for": ips.join(","), "x-forwarded-host": "localhost:3000", "x-forwarded-proto": proto });
+        expect(isForwardedRequest(headers)).toBe(false);
+      })
+    );
+  });
+
+  it("localAuth denies every action when any gate hook throws or rejects with any value", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    await fc.assert(
+      fc.asyncProperty(thrown, fc.constantFrom(...ACTIONS), fc.constantFrom("predicate", "bound", "host", "forwarded"), async (v, action, hook) => {
+        const boom = () => {
+          throw v;
+        };
+        const reject = () => Promise.reject(v);
+        const adapters = {
+          predicate: localAuth({ predicate: boom, isBoundToLoopback: () => true, getHost: async () => "localhost" }),
+          bound: localAuth({ isBoundToLoopback: boom, getHost: async () => "localhost" }),
+          host: localAuth({ isBoundToLoopback: () => true, getHost: reject }),
+          forwarded: localAuth({ isBoundToLoopback: () => true, getHost: async () => "localhost", hasForwardedHeaders: reject }),
+        };
+        const adapter = adapters[hook];
+        expect(await adapter.authorize({ action })).toBe(false);
+        expect(await adapter.getUser!({ action })).toBeNull();
+      })
+    );
   });
 });
