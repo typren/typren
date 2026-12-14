@@ -25,10 +25,10 @@
   "dependencies": {
     "@typren/core": "^0.9.0",
     "gray-matter": "^4.0.3",
-    "js-yaml": "^5.5.0"
+    "js-yaml": "^5.6.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@typren/studio-local": "workspace:*",
     "typescript": "^7.0.2"
   },
