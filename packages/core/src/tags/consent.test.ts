@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { consentModeSignals, createConsentStore, isStrictConsentRegion } from "./consent";
+import fc from "fast-check";
 
 const clearCookies = () => {
   for (const c of document.cookie.split("; ")) {
@@ -94,5 +95,31 @@ describe("consentModeSignals", () => {
       ad_user_data: "denied",
       ad_personalization: "denied",
     });
+  });
+});
+
+describe("properties", () => {
+  it("isStrictConsentRegion depends only on the zone: Europe/* and the two EEA exceptions are strict", () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 12 }), fc.string({ maxLength: 8 }), (tail, other) => {
+        const zone = (timeZone: string) => {
+          vi.spyOn(Intl, "DateTimeFormat").mockReturnValue({ resolvedOptions: () => ({ timeZone }) } as Intl.DateTimeFormat);
+          return [isStrictConsentRegion(), isStrictConsentRegion()];
+        };
+        expect(zone(`Europe/${tail}`)).toEqual([true, true]);
+        const expected = other.startsWith("Europe/") || other === "Atlantic/Reykjavik" || other === "Asia/Nicosia";
+        expect(zone(other)).toEqual([expected, expected]);
+      }),
+    );
+  });
+
+  it("consent mode signals grant exactly what the visitor granted", () => {
+    fc.assert(
+      fc.property(fc.boolean(), fc.boolean(), (analytics, marketing) => {
+        const s = consentModeSignals({ analytics, marketing });
+        expect(s.analytics_storage === "granted").toBe(analytics);
+        for (const k of ["ad_storage", "ad_user_data", "ad_personalization"] as const) expect(s[k] === "granted").toBe(marketing);
+      }),
+    );
   });
 });
