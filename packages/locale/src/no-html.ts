@@ -38,6 +38,8 @@ function resolvePurifier(purifier: Purifier | undefined): Purifier {
  * `&` becoming `&amp;`, never counts as a change. `{var}` placeholders are plain text and pass.
  */
 export function isUnsafeHtml(value: string, purifier?: Purifier): boolean {
+  // DOMPurify swaps empty input for a placeholder comment and reports that as removed.
+  if (value === "") return false;
   const p = resolvePurifier(purifier);
   p.sanitize(value, GATE_CONFIG);
   // DOMPurify reports its own parse scaffolding as removed: the BODY it built the fragment in, and the

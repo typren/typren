@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { createNodePurifier } from "./build/node-purifier";
 import { assertNoHtml, isUnsafeHtml } from "./no-html";
@@ -81,5 +82,69 @@ describe("assertNoHtml", () => {
     expect(createNodePurifier()).toBe(purifier);
     expect(isUnsafeHtml("<p onscrollend=alert(1)>x</p>", purifier)).toBe(true);
     expect(isUnsafeHtml('<a href="/terms">terms</a>', purifier)).toBe(false);
+  });
+});
+
+describe("properties", () => {
+  // Only the allowlist is promised: anything the sanitizer would remove is flagged, and text with no `<`
+  // can have nothing removed. Entities in text (`&lt;script&gt;`) stay text, so they are not flagged.
+  const casing = (s: string) =>
+    fc
+      .array(fc.boolean(), { minLength: s.length, maxLength: s.length })
+      .map((flags) => [...s].map((c, i) => (flags[i] ? c.toUpperCase() : c)).join(""));
+  const space = fc.constantFrom(" ", "\t", "\n", "\r", "\f");
+  const spaces = fc.array(space, { minLength: 1, maxLength: 3 }).map((a) => a.join(""));
+  const plain = fc.stringMatching(/^[a-zA-Z0-9 .,{}]{0,12}$/);
+
+  it("never flags text without a `<`, including the empty string", () => {
+    const text = fc.string({ unit: "binary" }).map((s) => s.replaceAll("<", ""));
+    fc.assert(
+      fc.property(text, (s) => {
+        expect(isUnsafeHtml(s)).toBe(false);
+      })
+    );
+  });
+
+  it("flags a tag outside the allowlist in any casing, with whitespace and attributes", () => {
+    const tag = fc
+      .constantFrom("script", "img", "iframe", "svg", "style", "object", "embed", "form", "input", "button", "base", "div", "details", "math")
+      .chain(casing);
+    fc.assert(
+      fc.property(plain, tag, spaces, plain, plain, (before, name, ws, attr, after) => {
+        expect(isUnsafeHtml(`${before}<${name}${ws}data-x=${attr.replaceAll(" ", "")}>${after}`)).toBe(true);
+        expect(isUnsafeHtml(`${before}<${name}>${after}</${name}>`)).toBe(true);
+      })
+    );
+  });
+
+  it("flags an event-handler attribute on an allowed tag, in any casing", () => {
+    const handler = fc.stringMatching(/^[a-z]{1,12}$/).chain((n) => casing(`on${n}`));
+    fc.assert(
+      fc.property(fc.constantFrom("a", "p", "span", "b", "li"), handler, spaces, spaces, (tag, on, ws1, ws2) => {
+        expect(isUnsafeHtml(`<${tag}${ws1}${on}${ws2}=${ws2}alert(1)>x</${tag}>`)).toBe(true);
+        expect(isUnsafeHtml(`<${tag}${ws1}${on}="alert(1)">x</${tag}>`)).toBe(true);
+      })
+    );
+  });
+
+  it("flags a javascript: href spelled with random casing, entity-encoded letters and embedded whitespace", () => {
+    const letter = (c: string) =>
+      fc.oneof(
+        casing(c),
+        fc.constant(`&#${c.charCodeAt(0)};`),
+        fc.constant(`&#x${c.charCodeAt(0).toString(16)};`),
+        fc.constant(`&#x${c.charCodeAt(0).toString(16).toUpperCase()}`),
+        fc.constant(`&#00${c.charCodeAt(0)};`)
+      );
+    const gap = fc.constantFrom("", "", "&Tab;", "&NewLine;", "&#9;", "&#x0A;", "\t", "\n", "\r");
+    const scheme = fc
+      .tuple(...[..."javascript"].map((c) => fc.tuple(letter(c), gap)))
+      .map((parts) => parts.map(([l, g]) => l + g).join(""));
+    const colon = fc.constantFrom(":", "&colon;", "&#58;", "&#x3a;");
+    fc.assert(
+      fc.property(scheme, colon, plain, (s, c, payload) => {
+        expect(isUnsafeHtml(`<a href="${s}${c}${payload}">x</a>`)).toBe(true);
+      })
+    );
   });
 });

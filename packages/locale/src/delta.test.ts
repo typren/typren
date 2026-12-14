@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { diff, merge, isPlaceholderCompatible } from "./delta";
+import { diff, flatten, merge, isPlaceholderCompatible } from "./delta";
 import type { Catalog } from "./types";
+import fc from "fast-check";
 
 describe("diff/merge round trip", () => {
   it("allowRemove applies removals, default keeps them", () => {
@@ -67,5 +68,67 @@ describe("isPlaceholderCompatible", () => {
     expect(isPlaceholderCompatible("Hello {name}", "Hi there {name}")).toBe(true);
     expect(isPlaceholderCompatible("Hello {name}", "{count} left")).toBe(false);
     expect(isPlaceholderCompatible("no vars here", "still none")).toBe(true);
+  });
+});
+
+describe("properties", () => {
+  const key = fc.constantFrom("a", "b", "c", "d");
+  const catalog: fc.Arbitrary<Catalog> = fc.letrec<{ node: Catalog }>((tie) => ({
+    node: fc.dictionary(key, fc.oneof({ depthSize: "small" }, fc.string({ maxLength: 6 }), tie("node")), { maxKeys: 3 }),
+  })).node;
+  const paths = (c: Catalog) => Object.keys(flatten(c));
+  // A path that is a leaf in one catalog and a branch in the other is a shape change.
+  const shapeChange = (a: Catalog, b: Catalog) =>
+    paths(a).some((p) => paths(b).some((q) => q.startsWith(`${p}.`))) || paths(b).some((p) => paths(a).some((q) => q.startsWith(`${p}.`)));
+
+  it("merging a diff back (with removals) reproduces the target's leaves, across shape changes", () => {
+    fc.assert(
+      fc.property(catalog, catalog, (a, b) => {
+        expect(flatten(merge(a, diff(a, b), { allowRemove: true }))).toEqual(flatten(b));
+      }),
+      { examples: [[{ x: "s" }, { x: { y: "t" } }]] },
+    );
+  });
+
+  it("without removals, merging a diff keeps every baked key", () => {
+    fc.assert(
+      fc.property(catalog, catalog, (a, b) => {
+        fc.pre(!shapeChange(a, b));
+        const merged = flatten(merge(a, diff(a, b)));
+        for (const k of Object.keys(flatten(a))) expect(k in merged).toBe(true);
+        for (const [k, v] of Object.entries(flatten(b))) expect(merged[k]).toBe(v);
+      }),
+    );
+  });
+
+  it("diffing a catalog against itself is empty", () => {
+    fc.assert(
+      fc.property(catalog, (a) => {
+        expect(diff(a, a)).toEqual({ changed: {}, removed: [] });
+      }),
+    );
+  });
+
+  it("merge never mutates the baked catalog", () => {
+    fc.assert(
+      fc.property(catalog, catalog, (a, b) => {
+        const before = structuredClone(a);
+        merge(a, diff(a, b), { allowRemove: true });
+        expect(a).toEqual(before);
+      }),
+    );
+  });
+
+  const text = fc
+    .array(fc.oneof(fc.string({ maxLength: 4 }), fc.constantFrom("{a}", "{b}", "{count}")), { maxLength: 5 })
+    .map((parts) => parts.join(""));
+
+  it("placeholder compatibility is reflexive and symmetric", () => {
+    fc.assert(
+      fc.property(text, text, (x, y) => {
+        expect(isPlaceholderCompatible(x, x)).toBe(true);
+        expect(isPlaceholderCompatible(x, y)).toBe(isPlaceholderCompatible(y, x));
+      }),
+    );
   });
 });
