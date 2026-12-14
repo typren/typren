@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -45,6 +46,10 @@ export type ContentAdapterContractSeed = {
    *  report "no draft" even right after a `writeDraftRaw`, and the published
    *  read reflects it immediately. Default false (a real separate draft). */
   draftsWriteThrough?: boolean;
+  /** Set for an adapter that stores slugs as opaque property values rather
+   *  than path segments (Notion with a `slugProperty`) and so accepts any
+   *  string. Skips the malformed-slug property. Default false. */
+  opaqueSlugs?: boolean;
 };
 
 /**
@@ -69,6 +74,7 @@ export function createContentAdapterContractSuite(
   const slug = seed.slug ?? "typren-contract-test";
   const secondSlug = seed.secondSlug ?? "typren-contract-test-2";
   const draftsWriteThrough = seed.draftsWriteThrough ?? false;
+  const opaqueSlugs = seed.opaqueSlugs ?? false;
 
   const page = (body: string) => ({ meta: { title: body }, slices: [], body });
   // Markdown's gray-matter round trip adds a trailing newline to the body;
@@ -154,6 +160,50 @@ export function createContentAdapterContractSuite(
       const call = adapter.readRaw("../../etc/passwd");
       expect(call).toBeInstanceOf(Promise);
       await expect(call).rejects.toThrow();
+    });
+
+    // One adapter for the whole property: runs are cheap and independent
+    // because every generated slug is distinct in content, not in storage.
+    it("property: any valid slug, locale and content reads back what was written", async () => {
+      const adapter = makeAdapter();
+      await fc.assert(
+        fc.asyncProperty(
+          fc.stringMatching(/^[a-z0-9][a-z0-9-]{0,20}$/),
+          fc.constantFrom(...adapter.locales),
+          fc.stringMatching(/^[A-Za-z0-9][A-Za-z0-9 ]{0,40}[A-Za-z0-9]$/),
+          async (s, locale, text) => {
+            await adapter.writeRaw(s, adapter.serialize(page(text)), locale);
+            const read = adapter.parse(await adapter.readRaw(s, locale));
+            expect(read.body.trim()).toBe(text);
+            expect(await adapter.exists(s, locale)).toBe(true);
+          }
+        ),
+        { numRuns: 25 }
+      );
+    });
+
+    it.skipIf(opaqueSlugs)("property: any malformed slug rejects on read and write, and writes nothing", async () => {
+      const adapter = makeAdapter();
+      const bad = fc.oneof(
+        fc.stringMatching(/^[a-z0-9]{1,6}$/).map((s) => `../${s}`),
+        fc.stringMatching(/^[a-z0-9]{1,6}$/).map((s) => `${s}/../../${s}`),
+        fc.stringMatching(/^[a-z0-9]{1,6}$/).map((s) => `/${s}`),
+        fc.stringMatching(/^[a-z0-9]{1,6}$/).map((s) => `${s}\\${s}`),
+        fc.stringMatching(/^[a-z0-9]{1,6}$/).map((s) => `${s}//${s}`),
+        fc.stringMatching(/^[a-z0-9]{1,6}$/).map((s) => `${s}\0${s}`),
+        fc.stringMatching(/^[a-z0-9]{1,6}$/).map((s) => `${s}\n${s}`),
+        fc.constant(""),
+        fc.constant("..")
+      );
+      const before = await adapter.listSlugs();
+      await fc.assert(
+        fc.asyncProperty(bad, async (s) => {
+          await expect(adapter.readRaw(s)).rejects.toThrow();
+          await expect(adapter.writeRaw(s, adapter.serialize(page("x")))).rejects.toThrow();
+        }),
+        { numRuns: 40 }
+      );
+      expect(await adapter.listSlugs()).toEqual(before);
     });
 
     it("rejects (not throws synchronously) on an unconfigured locale", async () => {

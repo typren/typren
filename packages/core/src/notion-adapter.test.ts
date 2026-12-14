@@ -477,7 +477,9 @@ describe("createNotionAdapter contract", () => {
         slugProperty: "name",
         bodyProperty: "body",
       }),
-    { draftsWriteThrough: true }
+    // Slugs are opaque property values here, not paths: "../x" and "" are
+    // written as-is, so the malformed-slug property would fail.
+    { draftsWriteThrough: true, opaqueSlugs: true }
   );
 });
 
