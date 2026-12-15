@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTagEngine, scriptJson } from "./engine";
 import { createGa4Adapter, createGtmAdapter, type TagAdapter, type TagProps } from "./adapters";
+import fc from "fast-check";
 
 const ga4 = createGa4Adapter({ measurementId: "G-TEST" });
 const gtm = createGtmAdapter({ containerId: "GTM-TEST" });
@@ -92,5 +93,56 @@ describe("scriptJson", () => {
     const out = scriptJson(value);
     expect(out).not.toMatch(/[<>/\u2028\u2029]/);
     expect(JSON.parse(out)).toEqual(value);
+  });
+});
+
+describe("properties", () => {
+  const prefs = fc.record({ analytics: fc.boolean(), marketing: fc.boolean() });
+  const specs = fc.array(fc.record({ category: fc.constantFrom("analytics", "marketing"), consentMode: fc.boolean() }), { maxLength: 6 });
+  const build = (list: { category: "analytics" | "marketing"; consentMode: boolean }[], track?: (name: string) => void): TagAdapter[] =>
+    list.map((a, i) => ({
+      name: `t${i}`,
+      category: a.category,
+      consentMode: a.consentMode,
+      scripts: () => [{ id: `typren-t${i}`, src: `https://example.com/${i}.js` }],
+      track: () => track?.(`t${i}`),
+    }));
+
+  it("scripts() never loads a tag whose category is not granted, except a consent-mode tag in regional mode outside strict regions", () => {
+    fc.assert(
+      fc.property(specs, fc.option(prefs, { nil: null }), fc.boolean(), fc.constantFrom("regional", "strict"), (list, granted, strict, consentMode) => {
+        const adapters = build(list);
+        const engine = createTagEngine({ policyVersion: "1", adapters, consentMode });
+        const loaded = new Set(ids(engine.scripts(granted, strict)));
+        const regional = consentMode === "regional" && !strict;
+        adapters.forEach((a, i) => {
+          const allowed = Boolean(granted?.[a.category]) || (regional && a.consentMode === true);
+          expect(loaded.has(`typren-t${i}`)).toBe(allowed);
+        });
+      }),
+    );
+  });
+
+  it("loads nothing for a visitor with no decision in strict regions", () => {
+    fc.assert(
+      fc.property(specs, fc.constantFrom("regional", "strict"), (list, consentMode) => {
+        const engine = createTagEngine({ policyVersion: "1", adapters: build(list), consentMode });
+        expect(engine.scripts(null, true)).toEqual([]);
+      }),
+    );
+  });
+
+  it("track() reaches exactly the adapters in granted categories, and none without a decision", () => {
+    fc.assert(
+      fc.property(specs, fc.option(prefs, { nil: null }), (list, granted) => {
+        document.cookie = "typren-consent=; path=/; max-age=0";
+        const fired: string[] = [];
+        const adapters = build(list, (n) => fired.push(n));
+        const engine = createTagEngine({ policyVersion: "1", adapters });
+        if (granted) engine.consent.set(granted);
+        engine.track("evt");
+        expect(fired).toEqual(adapters.filter((a) => granted?.[a.category]).map((a) => a.name));
+      }),
+    );
   });
 });

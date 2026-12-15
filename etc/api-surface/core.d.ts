@@ -1598,6 +1598,10 @@ export declare function handleMediaUpload(config: CmsConfig, request: Request, a
 export { type FsMediaAdapterOptions, createFsMediaAdapter };
 
 // ---- dist/names.d.ts ----
+/** The longest whole page slug a content adapter accepts: a file name holds
+ *  255 bytes, and a slug becomes `<slug>.md`. Looser than NAME_MAX so
+ *  hand-authored content with longer names still loads. */
+export declare const MAX_SLUG_LENGTH = 200;
 /** Why `segment` can't be a new slug segment beside `taken`, in the style of
  *  `nameError`; null when it can. The content adapter enforces its own slug
  *  rule regardless; this only explains it before the round trip. */

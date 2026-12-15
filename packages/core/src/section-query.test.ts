@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { DOCUMENT_LIMITS, parseSectionDocument, parseSectionMap, parseSectionQuery } from "./section-query";
 
@@ -152,5 +153,69 @@ describe("parseSectionDocument", () => {
     expect(parseSectionDocument([{ key: "a", slice: deep }], known)).toBeNull();
     const many = Array.from({ length: DOCUMENT_LIMITS.slices }, (_, i) => ({ key: `k${i}`, slice: one }));
     expect(parseSectionDocument(many, ["hero"])).toHaveLength(DOCUMENT_LIMITS.slices);
+  });
+});
+
+describe("properties", () => {
+  // Plain-prototype objects only: a document slice with any other prototype is deliberately dropped.
+  // Lowercase letters only: no `__proto__`, `__html` or `dangerouslySetInnerHTML`, and a string value
+  // without a colon cannot carry a script scheme, so nothing here is on the drop list.
+  const key = fc.stringMatching(/^[a-z]{1,8}$/);
+  const { value } = fc.letrec((tie) => ({
+    value: fc.oneof(
+      { maxDepth: 3 },
+      fc.string({ unit: "grapheme" }).filter((s) => !s.includes(":")),
+      fc.integer(),
+      fc.boolean(),
+      fc.constant(null),
+      fc.array(tie("value"), { maxLength: 3 }),
+      fc.dictionary(key, tie("value"), { maxKeys: 3, noNullPrototype: true })
+    ),
+  }));
+  const cleanSlice = fc.dictionary(key, value, { maxKeys: 4, noNullPrototype: true }).map((props) => ({ ...props, slice: "hero" }));
+
+  it("parseSectionQuery(JSON.stringify(slice)) equals every clean slice of a known key", () => {
+    fc.assert(
+      fc.property(cleanSlice, (slice) => {
+        expect(parseSectionQuery(JSON.stringify(slice), keys)).toEqual(slice);
+      })
+    );
+  });
+
+  it("parseSectionMap and parseSectionDocument return a clean slice unchanged under its key", () => {
+    fc.assert(
+      fc.property(cleanSlice, (slice) => {
+        expect(parseSectionMap(JSON.stringify({ a: slice }), keys)).toEqual({ a: slice });
+        expect(parseSectionDocument([{ key: "a", slice }], keys)).toEqual([{ key: "a", slice }]);
+      })
+    );
+  });
+
+  it("dropped keys are removed at any depth and the rest of the slice is untouched", () => {
+    fc.assert(
+      fc.property(cleanSlice, (slice) => {
+        const dirty = { ...slice, __html: "x", nested_: { dangerouslySetInnerHTML: 1, ok: 1 } };
+        const want = { ...slice, nested_: { ok: 1 } };
+        expect(parseSectionQuery(JSON.stringify(dirty), keys)).toEqual(want);
+        expect(parseSectionDocument([{ key: "a", slice: dirty }], keys)).toEqual([{ key: "a", slice: want }]);
+      })
+    );
+  });
+
+  it("never throws on arbitrary input and only returns known slices", () => {
+    fc.assert(
+      fc.property(fc.oneof(fc.string(), fc.json(), fc.constant(null), fc.constant(undefined)), (raw) => {
+        const one = parseSectionQuery(raw, keys);
+        expect(one === null || keys.includes(one.slice)).toBe(true);
+        for (const s of Object.values(parseSectionMap(raw, keys))) expect(keys).toContain(s.slice);
+      })
+    );
+    fc.assert(
+      fc.property(fc.anything(), (raw) => {
+        const doc = parseSectionDocument(raw, keys);
+        expect(doc === null || Array.isArray(doc)).toBe(true);
+        for (const e of doc ?? []) expect(e.slice === null || keys.includes(e.slice.slice)).toBe(true);
+      })
+    );
   });
 });

@@ -20,13 +20,15 @@ let dir: string;
 
 const openAuth: AuthAdapter = { getUser: async () => ({ id: "test" }), authorize: async () => true };
 
-function makeConfig(): CmsConfig {
+const deniedAuth: AuthAdapter = { getUser: async () => null, authorize: async () => false };
+
+function makeConfig(auth: AuthAdapter = openAuth): CmsConfig {
   return {
     registry: {},
     defaults: {},
     adapter: createMarkdownAdapter({ contentDir: dir, draftDir: path.join(dir, ".drafts") }),
     previewPath: "/studio/preview",
-    auth: openAuth,
+    auth,
   };
 }
 
@@ -38,4 +40,7 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-createRouteContractSuite(() => createTyprenApi(makeConfig(), { basePath: BASE }).handler, { basePath: BASE });
+createRouteContractSuite(() => createTyprenApi(makeConfig(), { basePath: BASE }).handler, {
+  basePath: BASE,
+  getDeniedHandler: () => createTyprenApi(makeConfig(deniedAuth), { basePath: BASE }).handler,
+});

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { initPreviewBridge } from "./preview-bridge.vanilla";
+import fc from "fast-check";
+import { initPreviewBridge, isOrigin } from "./preview-bridge.vanilla";
 
 let cleanup: (() => void) | null = null;
 
@@ -429,5 +430,39 @@ describe("initPreviewBridge scrollbar style", () => {
     cleanup = initPreviewBridge("*");
     expect(document.getElementById("typren-preview-bridge-scrollbar")).toBeNull();
     expect(document.getElementById("typren-preview-scroll-thumb")).toBeNull();
+  });
+});
+
+describe("isOrigin properties", () => {
+  const origin = fc
+    .record({ scheme: fc.constantFrom("http", "https"), host: fc.domain(), port: fc.option(fc.integer({ min: 1024, max: 65535 })) })
+    .map(({ scheme, host, port }) => `${scheme}://${host}${port ? `:${port}` : ""}`);
+
+  it("accepts a serialized origin", () => {
+    fc.assert(fc.property(origin, (o) => {
+      expect(isOrigin(o)).toBe(true);
+    }));
+  });
+
+  it("rejects an origin with a path, query, fragment, userinfo or a smuggled prefix", () => {
+    fc.assert(
+      fc.property(origin, origin, fc.stringMatching(/^[a-z0-9]{0,8}$/), (site, evil, tail) => {
+        expect(isOrigin(`${site}/${tail}`)).toBe(false);
+        expect(isOrigin(`${site}?${tail}`)).toBe(false);
+        expect(isOrigin(`${site}#${tail}`)).toBe(false);
+        expect(isOrigin(`${site}@${evil.replace(/^https?:\/\//, "")}`)).toBe(false);
+        expect(isOrigin(`${evil}/${site}`)).toBe(false);
+        expect(isOrigin(` ${site}`)).toBe(false);
+        expect(isOrigin(`x${site}`)).toBe(false);
+      }),
+    );
+  });
+
+  it("rejects non-http(s) schemes", () => {
+    fc.assert(
+      fc.property(fc.constantFrom("javascript", "data", "file", "ftp", "ws", "blob"), fc.domain(), (scheme, host) => {
+        expect(isOrigin(`${scheme}://${host}`)).toBe(false);
+      }),
+    );
   });
 });

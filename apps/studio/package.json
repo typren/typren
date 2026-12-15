@@ -1,6 +1,6 @@
 {
   "name": "@typren/studio-local",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "Studio local: the thin Next.js host that runs @typren/studio beside a site. Started by `typren studio`.",
   "license": "SEE LICENSE IN LICENSE",
   "private": true,
@@ -11,13 +11,13 @@
   "dependencies": {
     "@typren/core": "workspace:*",
     "@typren/studio": "workspace:*",
-    "next": "^16.4.6",
+    "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "tailwindcss": "^4.3.5",

@@ -1,5 +1,13 @@
 # @typren/locale
 
+## 0.5.1
+
+### Patch Changes
+
+- b96361e: Bump runtime dependencies: js-yaml 5.6, jsdom 31.2, @noble/post-quantum 0.8 and fflate 0.8.4.
+- 7318eb1: Raise dependency floors: dompurify 3.5.1, jose 6.3.0, next 16.5.0, vue 3.5.47, lucide-react 1.88.0.
+- 4ad6da7: `isUnsafeHtml("")` now returns `false`, so `assertNoHtml` accepts empty catalog strings. `merge` with `allowRemove` applies removals before changes, so a key that turns from a string into a group keeps its new children.
+
 ## 0.5.0
 
 ### Minor Changes

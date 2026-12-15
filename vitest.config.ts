@@ -31,7 +31,7 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: "dom", environment: "jsdom", include: ["packages/*/src/**/*.test.tsx", "apps/*/lib/**/*.test.tsx"] },
+        test: { name: "dom", environment: "jsdom", setupFiles: ["./vitest.dom-setup.ts"], include: ["packages/*/src/**/*.test.tsx", "apps/*/lib/**/*.test.tsx"] },
       },
       {
         extends: true,
@@ -81,9 +81,9 @@ export default defineConfig({
         // branches go uncovered, so an exact local ratchet fails CI by ~0.02.
         autoUpdate: (n: number) => Math.floor(n * 10) / 10,
         lines: 97.8,
-        statements: 96.5,
-        functions: 96.7,
-        branches: 91.4,
+        statements: 96.6,
+        functions: 96.8,
+        branches: 91.6,
       },
     },
   },

@@ -6,6 +6,7 @@ import fs from "node:fs";
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { scanContentStore, loadRedirectMap, mergeRedirectEntries, toRedirectPairs } from "./redirect-sources";
 import type { RedirectEntry } from "./redirects";
+import fc from "fast-check";
 
 describe("scanContentStore", () => {
   let dir: string | undefined;
@@ -207,5 +208,93 @@ describe("toRedirectPairs", () => {
       { key: "/old-report", value: "/docs/report.pdf" },
       { key: "/old-hub", value: "/hub/" },
     ]);
+  });
+});
+
+describe("redirect loops", () => {
+  it("refuses a loop formed across content and map entries", () => {
+    const content: RedirectEntry[] = [{ from: "/a", to: "/b/", slug: "fm" }];
+    const map: RedirectEntry[] = [{ from: "/b", to: "/a?ref=x", slug: "map:m.json" }];
+    expect(() => mergeRedirectEntries(content, map)).toThrow("typren: redirect loop /a -> /b -> /a");
+  });
+
+  it("allows a chain that ends, or leaves the site", () => {
+    const entries: RedirectEntry[] = [
+      { from: "/a", to: "/b", slug: "fm" },
+      { from: "/b", to: "https://example.com/a", slug: "fm" },
+    ];
+    expect(mergeRedirectEntries(entries, [])).toEqual(entries);
+  });
+});
+
+describe("properties", () => {
+  const seg = fc.constantFrom("a", "b", "c", "docs", "x y", "é", "a.b", "q");
+  const path = fc.array(seg, { minLength: 1, maxLength: 3 }).map((p) => `/${p.join("/")}`);
+  const status = fc.constantFrom(undefined, 301, 302, 307, 308);
+  const target = fc.oneof(path, fc.constantFrom("https://example.com/x", "/docs/report.pdf", "/a?q=1#h", "/"));
+  const uniqueEntries = (slug: string) =>
+    fc
+      .uniqueArray(fc.record({ from: path, to: target, status }), { selector: (e) => e.from, maxLength: 6 })
+      .map((es): RedirectEntry[] => es.map((e) => ({ ...e, slug })));
+
+  // Follows each chain for more hops than there are entries: only a loop
+  // can still be going after that.
+  const loops = (entries: RedirectEntry[]) => {
+    const next = new Map(entries.map((e) => [e.from, e.to.split(/[?#]/)[0].replace(/(.)\/$/, "$1")]));
+    return entries.some(({ from }) => {
+      let at: string | undefined = from;
+      for (let hops = 0; at !== undefined; hops++, at = next.get(at)) if (hops > entries.length) return true;
+      return false;
+    });
+  };
+
+  it("merging succeeds exactly when no source is claimed twice, shadows a page, or loops, and then keeps every entry once", () => {
+    fc.assert(
+      fc.property(uniqueEntries("fm"), uniqueEntries("map:m.json"), fc.array(path, { maxLength: 3 }), (content, map, pages) => {
+        const claimed = new Set(content.map((e) => e.from));
+        const conflict = map.some((e) => claimed.has(e.from) || pages.includes(e.from));
+        if (!conflict && loops([...content, ...map])) {
+          expect(() => mergeRedirectEntries(content, map, pages)).toThrow(/redirect loop/);
+          return;
+        }
+        if (conflict) {
+          expect(() => mergeRedirectEntries(content, map, pages)).toThrow();
+          return;
+        }
+        const out = mergeRedirectEntries(content, map, pages);
+        expect(out).toEqual([...content, ...map]);
+        expect(new Set(out.map((e) => e.from)).size).toBe(out.length);
+      }),
+    );
+  });
+
+  it("emits one pair per entry in order, with distinct keys for distinct sources", () => {
+    fc.assert(
+      fc.property(uniqueEntries("fm"), fc.boolean(), (entries, appendSlash) => {
+        const pairs = toRedirectPairs(entries, { appendSlash });
+        expect(pairs.map((p) => decodeURI(p.key))).toEqual(entries.map((e) => e.from));
+        expect(new Set(pairs.map((p) => p.key)).size).toBe(entries.length);
+      }),
+    );
+  });
+
+  it("carries a non-301 status as a prefix and leaves targets verbatim without appendSlash", () => {
+    fc.assert(
+      fc.property(uniqueEntries("fm"), (entries) => {
+        const pairs = toRedirectPairs(entries, { appendSlash: false });
+        entries.forEach((e, i) => {
+          const prefixed = e.status !== undefined && e.status !== 301;
+          expect(pairs[i]!.value).toBe(prefixed ? `${e.status} ${e.to}` : e.to);
+        });
+      }),
+    );
+  });
+
+  it("is deterministic", () => {
+    fc.assert(
+      fc.property(uniqueEntries("fm"), (entries) => {
+        expect(toRedirectPairs(entries)).toEqual(toRedirectPairs(structuredClone(entries)));
+      }),
+    );
   });
 });

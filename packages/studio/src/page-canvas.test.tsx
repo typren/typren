@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PageActions, PageContent, PageFlows, PageInfo, Slice } from "@typren/core";
@@ -226,5 +227,58 @@ describe("the shell with a page canvas", () => {
     act(() => screen.getByRole("button", { name: "Edit" }).click());
     expect(posted).not.toHaveBeenCalledWith(expect.objectContaining({ type: "document" }), SITE);
     expect(frame.getAttribute("aria-hidden")).toBe("true");
+  });
+});
+
+describe("properties", () => {
+  type Op = ReturnType<typeof diffSlices>[number];
+  // The documented contract: ops apply in order to the previous keyed list.
+  const apply = (prev: readonly Keyed[], ops: readonly Op[]): Keyed[] => {
+    const out = [...prev];
+    for (const op of ops) {
+      if (op.op === "remove") out.splice(out.findIndex((e) => e.key === op.key), 1);
+      else if (op.op === "move") out.splice(op.to, 0, ...out.splice(out.findIndex((e) => e.key === op.key), 1));
+      else if (op.op === "insert") out.splice(op.at, 0, { key: op.key, slice: op.slice as Slice });
+      else out[out.findIndex((e) => e.key === op.key)] = { key: op.key, slice: op.slice as Slice };
+    }
+    return out;
+  };
+  const fresh = () => {
+    let n = 0;
+    return () => `k${n++}`;
+  };
+  // Each next slot reuses a previous slice by index or is brand new, so removes, moves, inserts and edits all occur.
+  const scenario = fc
+    .tuple(fc.nat(6), fc.array(fc.oneof(fc.nat(7), fc.constant(-1)), { maxLength: 8 }))
+    .map(([size, picks]) => {
+      const prev = Array.from({ length: size }, (_, i) => s(`p${i}`));
+      const next = picks.map((p, i) => (p >= 0 && p < prev.length ? prev[p]! : s(`n${i}`)));
+      return { prev, next };
+    });
+
+  it("applying the diff to the old keyed slices yields the new ones", () => {
+    fc.assert(
+      fc.property(scenario, ({ prev, next }) => {
+        const mint = fresh();
+        const before = keySlices([], prev, mint);
+        const after = keySlices(before, next, mint);
+        expect(apply(before, diffSlices(before, after))).toEqual(after);
+      }),
+    );
+  });
+
+  it("diffs identical lists to nothing and only sets slices that actually changed", () => {
+    fc.assert(
+      fc.property(scenario, ({ prev, next }) => {
+        const mint = fresh();
+        const before = keySlices([], prev, mint);
+        const after = keySlices(before, next, mint);
+        expect(diffSlices(after, after)).toEqual([]);
+        const prevByKey = new Map(before.map((e) => [e.key, e.slice]));
+        for (const op of diffSlices(before, after)) {
+          if (op.op === "set") expect(prevByKey.get(op.key)).not.toBe(op.slice);
+        }
+      }),
+    );
   });
 });

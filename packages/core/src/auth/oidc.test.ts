@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import { SignJWT, exportJWK, generateKeyPair } from "jose";
 import { cfAccessAuthAdapter, oidcAuthAdapter } from "./oidc";
@@ -493,5 +494,31 @@ describe("cfAccessAuthAdapter", () => {
     expect(() =>
       cfAccessAuthAdapter({ teamDomain: "https://acme", audience: "a", getToken: async () => null })
     ).toThrow();
+  });
+});
+
+const ACTIONS = ["read", "saveDraft", "discardDraft", "publish", "createPage", "renamePage", "deletePage", "uploadMedia", "deleteMedia", "admin"] as const;
+
+describe("properties", () => {
+  const thrown = fc.oneof(
+    fc.anything(),
+    fc.constant(undefined),
+    fc.string().map((m) => new Error(m))
+  );
+  const actions = fc.constantFrom(...ACTIONS);
+  // Both shapes of a failing async lookup: a rejected promise, and an async function that throws.
+  const failing = (value: unknown, viaReject: boolean) => (viaReject ? () => Promise.reject(value) : async () => { throw value; });
+
+  it("oidcAuthAdapter and cfAccessAuthAdapter authorize() is false for every action when identity resolution throws any value", async () => {
+    await fc.assert(
+      fc.asyncProperty(thrown, fc.boolean(), actions, async (value, viaReject, action) => {
+        const getToken = failing(value, viaReject);
+        const adapters = [
+          oidcAuthAdapter({ getToken, issuer: ISSUER, audience: AUDIENCE, jwksUri: JWKS_URI, allowedRoles: ["editor"], adminRoles: ["admin"] }),
+          cfAccessAuthAdapter({ getToken, teamDomain: "acme", audience: "app-aud", adminRoles: ["admin"] }),
+        ];
+        for (const adapter of adapters) expect(await adapter.authorize({ action })).toBe(false);
+      })
+    );
   });
 });

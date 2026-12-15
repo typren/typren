@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 // clerk.ts imports `auth`/`currentUser` directly (they're global request-scoped
@@ -7,19 +8,29 @@ const state: {
   userId: string | null;
   sessionClaims: { org_id?: string; org_role?: string; o?: { id?: string; rol?: string } } | null;
   user: { id: string; primaryEmailAddress: { emailAddress: string; verification: { status: string | null } | null } | null; fullName: string | null } | null;
-} = { userId: null, sessionClaims: null, user: null };
+  thrown: { value: unknown } | null;
+} = { userId: null, sessionClaims: null, user: null, thrown: null };
 
 vi.mock("@clerk/nextjs/server", () => ({
-  auth: async () => ({ userId: state.userId, sessionClaims: state.sessionClaims }),
-  currentUser: async () => state.user,
+  auth: async () => {
+    if (state.thrown) throw state.thrown.value;
+    return { userId: state.userId, sessionClaims: state.sessionClaims };
+  },
+  currentUser: async () => {
+    if (state.thrown) throw state.thrown.value;
+    return state.user;
+  },
 }));
 
 const { clerkAuthAdapter } = await import("./clerk");
+
+const ACTIONS = ["read", "saveDraft", "discardDraft", "publish", "createPage", "renamePage", "deletePage", "uploadMedia", "deleteMedia", "admin"] as const;
 
 const verifiedEmail = (emailAddress: string) => ({ emailAddress, verification: { status: "verified" } });
 const unverifiedEmail = (emailAddress: string) => ({ emailAddress, verification: { status: "unverified" } });
 
 beforeEach(() => {
+  state.thrown = null;
   state.userId = "user_1";
   state.sessionClaims = null;
   state.user = { id: "user_1", primaryEmailAddress: verifiedEmail("user@example.com"), fullName: "User" };
@@ -131,5 +142,26 @@ describe("clerkAuthAdapter", () => {
     state.userId = null;
     const adapter = clerkAuthAdapter({ allowedEmails: ["user@example.com"] });
     expect(await adapter.authorize({ action: "read" })).toBe(false);
+  });
+});
+
+describe("properties", () => {
+  const thrown = fc.oneof(
+    fc.anything(),
+    fc.constant(undefined),
+    fc.string().map((m) => new Error(m))
+  );
+
+  it("clerkAuthAdapter authorize() is false for every action when auth() and currentUser() throw any value", async () => {
+    await fc.assert(
+      fc.asyncProperty(thrown, fc.constantFrom(...ACTIONS), async (value, action) => {
+        state.thrown = { value };
+        const adapters = [
+          clerkAuthAdapter({ allowedUserIds: ["user_1"], adminRoles: ["org:admin"], organizationId: "org_1" }),
+          clerkAuthAdapter({ allowedEmails: ["user@example.com"] }),
+        ];
+        for (const adapter of adapters) expect(await adapter.authorize({ action })).toBe(false);
+      })
+    );
   });
 });

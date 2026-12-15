@@ -1,6 +1,6 @@
 {
   "name": "@typren/studio",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Typren Studio: the pluggable React UI for pages, blocks and fields, hosted locally by `typren studio` or by the cloud dashboard.",
   "license": "SEE LICENSE IN LICENSE",
   "private": true,
@@ -38,14 +38,14 @@
     "@typren/core": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "js-yaml": "^5.5.0",
-    "lucide-react": "^1.86.0",
+    "js-yaml": "^5.6.0",
+    "lucide-react": "^1.90.0",
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.14",
-    "@types/node": "^26.6.11",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "react": "^19.3.1",
