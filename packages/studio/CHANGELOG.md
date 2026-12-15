@@ -1,5 +1,18 @@
 # @typren/studio
 
+## 0.10.0
+
+### Patch Changes
+
+- 7318eb1: Raise dependency floors: dompurify 3.5.1, jose 6.3.0, next 16.5.0, vue 3.5.47, lucide-react 1.88.0.
+- d835d96: Inline rename re-selects the name when its value or kept extension changes while editing.
+- Updated dependencies [f8b9cd8]
+- Updated dependencies [87fb763]
+- Updated dependencies [b96361e]
+- Updated dependencies [7318eb1]
+- Updated dependencies [0adb6be]
+  - @typren/core@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes
