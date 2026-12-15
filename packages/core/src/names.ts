@@ -1,3 +1,8 @@
+/** The longest whole page slug a content adapter accepts: a file name holds
+ *  255 bytes, and a slug becomes `<slug>.md`. Looser than NAME_MAX so
+ *  hand-authored content with longer names still loads. */
+export const MAX_SLUG_LENGTH = 200;
+
 /** The longest slug segment or media name the editor offers. */
 const NAME_MAX = 64;
 const MEDIA_NAME = /^[a-z0-9][a-z0-9_-]*$/;

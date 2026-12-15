@@ -46,10 +46,6 @@ export type ContentAdapterContractSeed = {
    *  report "no draft" even right after a `writeDraftRaw`, and the published
    *  read reflects it immediately. Default false (a real separate draft). */
   draftsWriteThrough?: boolean;
-  /** Set for an adapter that stores slugs as opaque property values rather
-   *  than path segments (Notion with a `slugProperty`) and so accepts any
-   *  string. Skips the malformed-slug property. Default false. */
-  opaqueSlugs?: boolean;
 };
 
 /**
@@ -74,7 +70,6 @@ export function createContentAdapterContractSuite(
   const slug = seed.slug ?? "typren-contract-test";
   const secondSlug = seed.secondSlug ?? "typren-contract-test-2";
   const draftsWriteThrough = seed.draftsWriteThrough ?? false;
-  const opaqueSlugs = seed.opaqueSlugs ?? false;
 
   const page = (body: string) => ({ meta: { title: body }, slices: [], body });
   // Markdown's gray-matter round trip adds a trailing newline to the body;
@@ -182,7 +177,7 @@ export function createContentAdapterContractSuite(
       );
     });
 
-    it.skipIf(opaqueSlugs)("property: any malformed slug rejects on read and write, and writes nothing", async () => {
+    it("property: any malformed slug rejects on read and write, and writes nothing", async () => {
       const adapter = makeAdapter();
       const bad = fc.oneof(
         fc.stringMatching(/^[a-z0-9]{1,6}$/).map((s) => `../${s}`),
@@ -193,7 +188,9 @@ export function createContentAdapterContractSuite(
         fc.stringMatching(/^[a-z0-9]{1,6}$/).map((s) => `${s}\0${s}`),
         fc.stringMatching(/^[a-z0-9]{1,6}$/).map((s) => `${s}\n${s}`),
         fc.constant(""),
-        fc.constant("..")
+        fc.constant(".."),
+        // Past any file-name limit; an adapter must refuse it, not hand it on.
+        fc.integer({ min: 256, max: 2048 }).map((n) => "a".repeat(n))
       );
       const before = await adapter.listSlugs();
       await fc.assert(

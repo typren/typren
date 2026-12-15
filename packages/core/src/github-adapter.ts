@@ -1,3 +1,4 @@
+import { MAX_SLUG_LENGTH } from "./names";
 import path from "node:path";
 import { parseMatter, stringifyMatter } from "./safe-matter";
 import type { ContentAdapter, PageContent, Slice } from "./types";
@@ -157,8 +158,9 @@ export function createGithubAdapter({
   // slug so "../" (or a dotfile/manifest name) can't even be assembled into
   // a path, same guard markdown-adapter.ts applies.
   const SAFE_SLUG = /^[a-z0-9][a-z0-9-]*$/i;
+  const isSafeSlug = (slug: string) => slug.length <= MAX_SLUG_LENGTH && SAFE_SLUG.test(slug);
   const safe = (slug: string) => {
-    if (!SAFE_SLUG.test(slug)) throw new Error(`typren: unsafe slug "${slug}"`);
+    if (!isSafeSlug(slug)) throw new Error(`typren: unsafe slug "${slug}"`);
     return slug;
   };
   const safeLocale = (loc: string) => {
@@ -403,7 +405,7 @@ export function createGithubAdapter({
         .map((e) => e.name.replace(/\.md$/, ""))
         // A file named outside SAFE_SLUG (`My Page.md`, `.md`) would throw on every later read of it,
         // taking listPages/sitemap down with it; it is not a page this adapter can serve, so skip it.
-        .filter((slug) => SAFE_SLUG.test(slug))
+        .filter(isSafeSlug)
         .sort((a, b) => a.localeCompare(b));
     },
 

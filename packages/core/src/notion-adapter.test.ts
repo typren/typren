@@ -145,6 +145,20 @@ describe("notion-adapter list/read", () => {
   });
 });
 
+describe("notion-adapter slug rule", () => {
+  it("refuses an unsafe slug and leaves a row with one out of listSlugs", async () => {
+    const client = fakeClient();
+    const adapter = createNotionAdapter({ client, databaseId: "db1", properties, slugProperty: "name" });
+    await adapter.writeRaw("ada", adapter.serialize({ meta: { name: "ada" }, slices: [], body: "" }));
+    // A row typed straight into Notion with a free-text slug.
+    client.pages.push({ ...JSON.parse(JSON.stringify(client.pages[0]).replaceAll('"ada"', '"My Page"')), id: "row-2" });
+
+    expect(await adapter.listSlugs()).toEqual(["ada"]);
+    await expect(adapter.readRaw("My Page")).rejects.toThrow(/unsafe slug/);
+    await expect(adapter.writeRaw("../x", adapter.serialize({ meta: {}, slices: [], body: "" }))).rejects.toThrow(/unsafe slug/);
+  });
+});
+
 describe("notion-adapter write/delete round-trip", () => {
   it("creates a new record via slugProperty, updates it, then deletes (archives) it", async () => {
     const client = fakeClient();
@@ -477,9 +491,7 @@ describe("createNotionAdapter contract", () => {
         slugProperty: "name",
         bodyProperty: "body",
       }),
-    // Slugs are opaque property values here, not paths: "../x" and "" are
-    // written as-is, so the malformed-slug property would fail.
-    { draftsWriteThrough: true, opaqueSlugs: true }
+    { draftsWriteThrough: true }
   );
 });
 
