@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -54,7 +54,8 @@ describe("ColorPicker", () => {
     render(<Harness initial={[255, 0, 0, 1]} onChange={onChange} />);
     const user = await open();
     const area = screen.getByRole("slider", { name: "Ink saturation and brightness" });
-    expect(document.activeElement).toBe(area);
+    // The popup moves focus in on its next animation frame, not during the click.
+    await waitFor(() => expect(document.activeElement).toBe(area));
     expect(area.getAttribute("aria-valuetext")).toBe("Saturation 100%, brightness 100%");
     await user.keyboard("{ArrowLeft}");
     expect(area.getAttribute("aria-valuetext")).toBe("Saturation 99%, brightness 100%");
