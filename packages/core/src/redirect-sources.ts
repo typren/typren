@@ -173,7 +173,27 @@ export function mergeRedirectEntries(content: RedirectEntry[], map: RedirectEntr
       throw new Error(`typren: ${entry.slug} redirects ${entry.from}, which is a live page's own path`);
     }
   }
-  return [...content, ...map];
+  const merged = [...content, ...map];
+  assertNoRedirectLoop(merged);
+  return merged;
+}
+
+// A chain that leads back to a path it already passed loops visitors at the
+// edge until the browser gives up, and each source looks fine on its own, so
+// the merged set is the only place a loop is visible.
+function assertNoRedirectLoop(entries: RedirectEntry[]): void {
+  const next = new Map<string, string | undefined>();
+  for (const { from, to } of entries) {
+    const cut = to.search(/[?#]/);
+    next.set(from, isExternal(to) ? undefined : normalize(cut === -1 ? to : to.slice(0, cut)));
+  }
+  for (const start of next.keys()) {
+    const seen: string[] = [];
+    for (let at: string | undefined = start; at !== undefined; at = next.get(at)) {
+      if (seen.includes(at)) throw new Error(`typren: redirect loop ${[...seen, at].join(" -> ")}`);
+      seen.push(at);
+    }
+  }
 }
 
 export type ToRedirectPairsOptions = {

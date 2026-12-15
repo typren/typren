@@ -211,6 +211,22 @@ describe("toRedirectPairs", () => {
   });
 });
 
+describe("redirect loops", () => {
+  it("refuses a loop formed across content and map entries", () => {
+    const content: RedirectEntry[] = [{ from: "/a", to: "/b/", slug: "fm" }];
+    const map: RedirectEntry[] = [{ from: "/b", to: "/a?ref=x", slug: "map:m.json" }];
+    expect(() => mergeRedirectEntries(content, map)).toThrow("typren: redirect loop /a -> /b -> /a");
+  });
+
+  it("allows a chain that ends, or leaves the site", () => {
+    const entries: RedirectEntry[] = [
+      { from: "/a", to: "/b", slug: "fm" },
+      { from: "/b", to: "https://example.com/a", slug: "fm" },
+    ];
+    expect(mergeRedirectEntries(entries, [])).toEqual(entries);
+  });
+});
+
 describe("properties", () => {
   const seg = fc.constantFrom("a", "b", "c", "docs", "x y", "é", "a.b", "q");
   const path = fc.array(seg, { minLength: 1, maxLength: 3 }).map((p) => `/${p.join("/")}`);
@@ -221,11 +237,26 @@ describe("properties", () => {
       .uniqueArray(fc.record({ from: path, to: target, status }), { selector: (e) => e.from, maxLength: 6 })
       .map((es): RedirectEntry[] => es.map((e) => ({ ...e, slug })));
 
-  it("merging succeeds exactly when no source is claimed twice or shadows a page, and then keeps every entry once", () => {
+  // Follows each chain for more hops than there are entries: only a loop
+  // can still be going after that.
+  const loops = (entries: RedirectEntry[]) => {
+    const next = new Map(entries.map((e) => [e.from, e.to.split(/[?#]/)[0].replace(/(.)\/$/, "$1")]));
+    return entries.some(({ from }) => {
+      let at: string | undefined = from;
+      for (let hops = 0; at !== undefined; hops++, at = next.get(at)) if (hops > entries.length) return true;
+      return false;
+    });
+  };
+
+  it("merging succeeds exactly when no source is claimed twice, shadows a page, or loops, and then keeps every entry once", () => {
     fc.assert(
       fc.property(uniqueEntries("fm"), uniqueEntries("map:m.json"), fc.array(path, { maxLength: 3 }), (content, map, pages) => {
         const claimed = new Set(content.map((e) => e.from));
         const conflict = map.some((e) => claimed.has(e.from) || pages.includes(e.from));
+        if (!conflict && loops([...content, ...map])) {
+          expect(() => mergeRedirectEntries(content, map, pages)).toThrow(/redirect loop/);
+          return;
+        }
         if (conflict) {
           expect(() => mergeRedirectEntries(content, map, pages)).toThrow();
           return;
