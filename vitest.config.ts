@@ -31,7 +31,7 @@ export default defineConfig({
     projects: [
       {
         extends: true,
-        test: { name: "dom", environment: "jsdom", include: ["packages/*/src/**/*.test.tsx", "apps/*/lib/**/*.test.tsx"] },
+        test: { name: "dom", environment: "jsdom", setupFiles: ["./vitest.dom-setup.ts"], include: ["packages/*/src/**/*.test.tsx", "apps/*/lib/**/*.test.tsx"] },
       },
       {
         extends: true,
@@ -83,7 +83,7 @@ export default defineConfig({
         lines: 97.8,
         statements: 96.5,
         functions: 96.7,
-        branches: 91.4,
+        branches: 91.5,
       },
     },
   },
