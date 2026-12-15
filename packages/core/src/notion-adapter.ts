@@ -1,3 +1,4 @@
+import { MAX_SLUG_LENGTH } from "./names";
 import type { ContentAdapter, PageContent, Slice } from "./types";
 import { blocksToMarkdown, blocksToSegments, pageRecordFrom, type NotionBlock } from "./notion-blocks";
 export type { NotionBlock } from "./notion-blocks";
@@ -249,6 +250,12 @@ export function createNotionAdapter({
   const slugDef = slugProperty ? properties[slugProperty] : undefined;
   if (slugProperty && !slugDef) throw new Error(`typren: slugProperty "${slugProperty}" is not in properties`);
 
+  // A slugProperty value is free text in Notion, but it becomes a URL path
+  // and a key every other layer trusts, so it gets markdown-adapter.ts's
+  // slug rule here rather than relying on callers.
+  const SAFE_SLUG = /^[a-z0-9][a-z0-9-]*(\/[a-z0-9][a-z0-9-]*)*$/i;
+  const isSafeSlug = (slug: string) => slug.length <= MAX_SLUG_LENGTH && SAFE_SLUG.test(slug);
+
   const slugOf = (page: NotionPage): string =>
     slugDef ? String(readProp(page.properties[slugDef.name], slugDef.name, slugDef.type) ?? "") : page.id;
 
@@ -271,6 +278,7 @@ export function createNotionAdapter({
       if (normalizeId(page.parent?.database_id) !== normalizeId(databaseId)) return null;
       return page;
     }
+    if (!isSafeSlug(slug)) throw new Error(`typren: unsafe slug "${slug}"`);
     // ponytail: no server-side filter (Notion's filter JSON shape is
     // property-type-specific, a lot of code for what's an internal lookup);
     // scan the full listing client-side instead. Fine for admin-table-sized
@@ -368,6 +376,9 @@ export function createNotionAdapter({
       return pages
         .filter((p) => !p.archived)
         .map(slugOf)
+        // A row whose slug breaks the rule can't be read back; skip it, as
+        // the github adapter skips a misnamed file, rather than fail listing.
+        .filter((s) => !slugDef || isSafeSlug(s))
         .sort((a, b) => a.localeCompare(b));
     },
 

@@ -90,11 +90,14 @@ function deletePath(obj: Catalog, path: string): void {
  */
 export function merge(baked: Catalog, delta: Delta, opts?: { allowRemove?: boolean }): Catalog {
   const result = structuredClone(baked);
-  for (const [key, value] of Object.entries(delta.changed)) {
-    setPath(result, key, value);
-  }
+  // Removals go first: when a leaf becomes a group, `removed` names the old
+  // leaf and `changed` names the new children, so removing last would delete
+  // the group just written.
   if (opts?.allowRemove) {
     for (const key of delta.removed) deletePath(result, key);
+  }
+  for (const [key, value] of Object.entries(delta.changed)) {
+    setPath(result, key, value);
   }
   return result;
 }

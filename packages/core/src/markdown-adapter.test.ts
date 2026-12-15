@@ -297,7 +297,8 @@ describe("markdown-adapter symlinks", () => {
 
     await md.writeDraftRaw("home", "x");
     expect(await md.readDraftRaw("home")).toBe("x");
-    expect(await md.exists("a".repeat(300))).toBe(false);
+    expect(await md.exists("missing")).toBe(false);
+    await expect(md.exists("a".repeat(300))).rejects.toThrow(/unsafe slug/);
   });
 
   it("still works when the content root itself is reached through a symlink", async () => {

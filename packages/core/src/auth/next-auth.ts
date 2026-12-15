@@ -66,8 +66,14 @@ export function nextAuthAdapter(opts: {
   return {
     getUser: async () => toUser(await opts.auth()),
     authorize: async (ctx) => {
-      // Fail closed on any resolution error.
-      const u = toUser(await opts.auth().catch(() => null));
+      // Fail closed on any resolution error, including a lookup that throws
+      // synchronously before it returns a promise.
+      let u: AuthUser | null;
+      try {
+        u = toUser(await opts.auth());
+      } catch {
+        return false;
+      }
       if (!u) return false;
       return checkAllowlist(u, ctx, opts);
     },

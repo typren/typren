@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -89,6 +90,10 @@ export interface RouteContractSeed {
   /** Same `basePath` the handler under test was built with, e.g. "/api/typren". */
   basePath?: string;
   baseUrl?: string;
+  /** A handler over the same routes whose auth denies every action. Enables
+   *  the "no 2xx without authorization" property; omitted, that property is
+   *  skipped because the handler under test is allowed to be open. */
+  getDeniedHandler?: () => ApiHandler;
 }
 
 /**
@@ -169,6 +174,27 @@ export function createRouteContractSuite(getHandler: () => ApiHandler, seed: Rou
       const handler = getHandler();
       expect((await handler(req("GET", "/pages/does-not-exist"))).status).toBe(404);
       expect((await handler(req("GET", "/not-a-resource"))).status).toBe(404);
+    });
+
+    it.skipIf(!seed.getDeniedHandler)("property: no route answers 2xx when auth denies the caller", async () => {
+      const handler = seed.getDeniedHandler!();
+      const segment = fc.stringMatching(/^[a-z0-9-]{1,8}$/);
+      const route = fc.constantFrom(...ROUTE_CONTRACT);
+      await fc.assert(
+        fc.asyncProperty(
+          route,
+          fc.array(segment, { minLength: 3, maxLength: 3 }),
+          fc.option(segment, { nil: undefined }),
+          fc.oneof(fc.constant(undefined), fc.constant({}), fc.record({ title: segment, page: fc.constant({}), baseVersion: segment })),
+          async (r, [a, b, c], locale, body) => {
+            let i = 0;
+            const filled = r.path.replace(/:\w+/g, () => [a, b, c][i++]);
+            const res = await handler(req(r.method, `${filled}${locale ? `?locale=${locale}` : ""}`, r.method === "GET" ? undefined : body));
+            expect(res.status < 200 || res.status >= 300).toBe(true);
+          }
+        ),
+        { numRuns: 60 }
+      );
     });
 
     it("answers 405 for a method a resource doesn't support", async () => {

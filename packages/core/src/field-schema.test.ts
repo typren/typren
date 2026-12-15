@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, it, expect } from "vitest";
 import { serializeFieldSchema, parseFieldSchema, isFieldSchema, type SerializedFieldSchema } from "./field-schema";
 
@@ -55,6 +56,44 @@ describe("parseFieldSchema", () => {
   it("throws a descriptive error on well-formed JSON with the wrong shape", () => {
     expect(() => parseFieldSchema('{"hero": {"headline": {"type": "bogus"}}}')).toThrow(
       /does not match the expected shape/
+    );
+  });
+});
+
+describe("properties", () => {
+  // `__proto__` is excluded: JSON.parse makes it an own key, which a generated plain object cannot hold.
+  const key = fc.string({ minLength: 1 }).filter((k) => k !== "__proto__");
+  const fieldTypes = [
+    "text", "textarea", "number", "boolean", "select", "yaml", "image", "media", "richtext", "icon", "color", "link", "slot",
+  ] as const;
+  const { sliceSchema } = fc.letrec((tie) => ({
+    fieldDef: fc.record(
+      {
+        type: fc.constantFrom(...fieldTypes),
+        options: fc.array(fc.string()),
+        label: fc.string(),
+        itemLabel: fc.string(),
+        of: tie("sliceSchema"),
+      },
+      { requiredKeys: [] }
+    ),
+    sliceSchema: fc.dictionary(key, tie("fieldDef"), { maxKeys: 3 }),
+  }));
+  const validFieldSchema = fc.dictionary(key, sliceSchema, { maxKeys: 4 });
+
+  it("parseFieldSchema(serializeFieldSchema(x)) equals x for every valid schema", () => {
+    fc.assert(
+      fc.property(validFieldSchema, (schema) => {
+        expect(parseFieldSchema(serializeFieldSchema(schema as SerializedFieldSchema))).toEqual(schema);
+      })
+    );
+  });
+
+  it("isFieldSchema accepts every serialized valid schema once re-read as JSON", () => {
+    fc.assert(
+      fc.property(validFieldSchema, (schema) => {
+        expect(isFieldSchema(JSON.parse(serializeFieldSchema(schema as SerializedFieldSchema)))).toBe(true);
+      })
     );
   });
 });

@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -98,5 +99,44 @@ describe("stringifyMatter", () => {
     const loop: Record<string, unknown> = { v: "x" };
     loop.self = loop;
     expect(() => stringifyMatter("", { loop })).toThrow(/circular reference/);
+  });
+});
+
+describe("properties", () => {
+  // `__proto__` is excluded as a key: a generated plain object cannot hold it as an own key.
+  const key = fc.string({ minLength: 1 }).filter((k) => k !== "__proto__");
+  // Finite doubles without -0, which YAML has no distinct round-trip for.
+  const num = fc.double({ noNaN: true, noDefaultInfinity: true }).map((n) => (Object.is(n, -0) ? 0 : n));
+  const yamlValue = fc.letrec((tie) => ({
+    value: fc.oneof(
+      { maxDepth: 3 },
+      fc.string({ unit: "grapheme" }),
+      fc.constantFrom("", "---", "a: b", "# c", "'q'", '"d"', "multi\nline", "2001-01-01", "null", "true", "~", "- x", "é日本😀"),
+      num,
+      fc.boolean(),
+      fc.constant(null),
+      fc.array(tie("value"), { maxLength: 4 }),
+      fc.dictionary(key, tie("value"), { maxKeys: 4 })
+    ),
+  })).value;
+  const frontmatter = fc.dictionary(key, yamlValue, { maxKeys: 5 });
+
+  it("parseMatter(stringifyMatter(body, data)).data equals data for every YAML-representable frontmatter", () => {
+    fc.assert(
+      fc.property(frontmatter, fc.string(), (data, body) => {
+        expect(parseMatter(stringifyMatter(body, data)).data).toEqual(data);
+      })
+    );
+  });
+
+  it("the body survives verbatim apart from one leading and trailing newline, including `---` lines inside it", () => {
+    const line = fc.oneof(fc.string({ unit: "grapheme" }), fc.constantFrom("---", "--- ", "a: b", "```", "é日本😀"));
+    const body = fc.array(line, { minLength: 1, maxLength: 6 }).map((lines) => lines.join("\n"));
+    fc.assert(
+      fc.property(fc.oneof(frontmatter, fc.constant({})), body, (data, text) => {
+        const content = parseMatter(stringifyMatter(text, data)).content;
+        expect(content.replace(/^\n/, "").replace(/\n$/, "")).toBe(text.replace(/^\n/, "").replace(/\n$/, ""));
+      })
+    );
   });
 });

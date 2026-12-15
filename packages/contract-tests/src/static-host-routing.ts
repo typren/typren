@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -18,8 +19,69 @@ export type StaticHostRunner = (req: {
   storeDown?: boolean; // every lookup rejects
 }) => Promise<StaticHostOutcome>;
 
+const segment = fc.stringMatching(/^[a-z0-9][a-z0-9-]{0,8}$/);
+const requestPath = fc
+  .tuple(fc.array(segment, { minLength: 1, maxLength: 4 }), fc.boolean())
+  .map(([segs, slash]) => `/${segs.join("/")}${slash ? "/" : ""}`);
+// Unique "name=value" pairs only: CloudFront's runtime hands the function a
+// parsed querystring object, which reorders integer-like names, regroups
+// repeated names and cannot represent a bare "name" or "&&" faithfully.
+const queryString = fc.option(
+  fc
+    .uniqueArray(fc.tuple(fc.stringMatching(/^[a-z][a-z0-9]{0,3}$/), fc.stringMatching(/^[a-z0-9]{1,4}$/)), {
+      minLength: 1,
+      maxLength: 3,
+      selector: ([k]) => k,
+    })
+    .map((pairs) => pairs.map(([k, v]) => `${k}=${v}`).join("&")),
+  { nil: undefined }
+);
+
+/**
+ * Invariants both URL shapes share, checked over generated paths. They hold
+ * whichever shape the host serves, so one body runs under both suites.
+ */
+function defineRoutingProperties(run: StaticHostRunner): void {
+  it("property: a redirect store that is down behaves exactly like an empty one", async () => {
+    await fc.assert(
+      fc.asyncProperty(requestPath, queryString, async (path, query) => {
+        expect(await run({ path, query, storeDown: true })).toEqual(await run({ path, query, redirects: {} }));
+      }),
+      { numRuns: 50 }
+    );
+  });
+
+  it("property: canonicalization converges in one hop and never leaves the host", async () => {
+    await fc.assert(
+      fc.asyncProperty(requestPath, queryString, async (path, query) => {
+        const out = await run({ path, query });
+        if ("serve" in out) return;
+        expect(out.status).toBe(301);
+        expect(out.location.startsWith("/") && !out.location.startsWith("//")).toBe(true);
+        const [target, carried] = out.location.split("?");
+        expect(carried).toBe(query);
+        expect(await run({ path: target, query })).toEqual({ serve: expect.any(String) });
+      }),
+      { numRuns: 50 }
+    );
+  });
+
+  it("property: a store entry wins for the bare and slash forms alike and carries the query", async () => {
+    await fc.assert(
+      fc.asyncProperty(requestPath, segment, queryString, async (path, to, query) => {
+        const key = path.length > 1 ? path.replace(/\/$/, "") : path;
+        const out = await run({ path, query, redirects: { [key]: `/${to}` } });
+        expect(out).toEqual({ status: 301, location: `/${to}${query ? `?${query}` : ""}` });
+      }),
+      { numRuns: 50 }
+    );
+  });
+}
+
 export function createStaticHostRoutingContractSuite(name: string, run: StaticHostRunner): void {
   describe(`static-host routing (${name})`, () => {
+    defineRoutingProperties(run);
+
     it("301s a path found in the redirect store", async () => {
       await expect(run({ path: "/old-path", redirects: { "/old-path": "/new-path" } })).resolves.toEqual({
         status: 301,
@@ -157,6 +219,8 @@ export function createStaticHostRoutingContractSuite(name: string, run: StaticHo
  */
 export function createBareUrlStaticHostRoutingContractSuite(name: string, run: StaticHostRunner): void {
   describe(`static-host routing, bare URLs (${name})`, () => {
+    defineRoutingProperties(run);
+
     it("301s a path found in the redirect store, slash form or not", async () => {
       await expect(run({ path: "/old-path", redirects: { "/old-path": "/new-path" } })).resolves.toEqual({
         status: 301,

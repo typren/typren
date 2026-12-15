@@ -1,4 +1,6 @@
+import path from "node:path";
 import { describe, it, expect, vi } from "vitest";
+import fc from "fast-check";
 import { createContentAdapterContractSuite } from "@typren/contract-tests";
 import { createGithubAdapter, isAllowedRepoPath } from "./github-adapter";
 import { createStore } from "./store";
@@ -548,5 +550,46 @@ describe("createGithubAdapter: write-path allowlist enforcement", () => {
     const { adapter, fetchImpl } = makeAdapter({ locales: ["en"], defaultLocale: "en" });
     await expect(adapter.readRaw("about", "fr")).rejects.toThrow(/unknown locale/);
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe("isAllowedRepoPath properties", () => {
+  const roots = ["content", "public/img"];
+  const safeSegment = fc.stringMatching(/^[a-z0-9_-]{1,8}$/);
+  // Segments an attacker can mix in: traversal, dot-dirs, encoded and backslash dots, repeated slashes, NUL, unicode dots and slashes.
+  const hostileSegment = fc.oneof(
+    fc.constantFrom("..", ".", "", ".git", ".github", "%2e%2e", "%2E%2E", "..\\", "a\\..\\..", "\\", "\0", "a\0", "\u2024\u2024", "\uff0e\uff0e", "\u2215", "\uff0f", "\u2216"),
+    safeSegment,
+  );
+
+  it("accepts plain relative paths under an allowed root", () => {
+    fc.assert(
+      fc.property(fc.constantFrom(...roots), fc.array(safeSegment, { maxLength: 4 }), safeSegment, (root, dirs, leaf) => {
+        expect(isAllowedRepoPath([root, ...dirs, `${leaf}.md`].join("/"), roots)).toBe(true);
+      }),
+    );
+  });
+
+  it("never accepts a path that resolves outside the allowed roots", () => {
+    fc.assert(
+      fc.property(fc.constantFrom(...roots, ""), fc.array(hostileSegment, { minLength: 1, maxLength: 8 }), (root, segs) => {
+        const p = [root, ...segs].filter((s, i) => i > 0 || s).join("/");
+        if (!isAllowedRepoPath(p, roots)) return;
+        const resolved = path.posix.resolve("/repo", p);
+        expect(roots.some((r) => resolved === `/repo/${r}` || resolved.startsWith(`/repo/${r}/`))).toBe(true);
+      }),
+    );
+  });
+
+  it("rejects absolute paths and dot-segment escapes under any root", () => {
+    fc.assert(
+      fc.property(fc.constantFrom(...roots), fc.array(safeSegment, { maxLength: 3 }), fc.integer({ min: 1, max: 5 }), (root, dirs, ups) => {
+        const rest = dirs.join("/");
+        expect(isAllowedRepoPath(`/${root}/${rest}`, roots)).toBe(false);
+        expect(isAllowedRepoPath(`${root}/${"../".repeat(ups + dirs.length)}${rest}`, roots)).toBe(false);
+        expect(isAllowedRepoPath(`../${root}/${rest}`, roots)).toBe(false);
+        expect(isAllowedRepoPath(`${root}/.hidden/${rest}`, roots)).toBe(false);
+      }),
+    );
   });
 });

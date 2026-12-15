@@ -1,5 +1,8 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { nextAuthAdapter } from "./next-auth";
+
+const ACTIONS = ["read", "saveDraft", "discardDraft", "publish", "createPage", "renamePage", "deletePage", "uploadMedia", "deleteMedia", "admin"] as const;
 
 const session = (overrides: { email?: string; roles?: string[] } = {}) => ({
   user: { id: "u1", email: overrides.email ?? "user@example.com", name: "User", roles: overrides.roles },
@@ -96,5 +99,36 @@ describe("nextAuthAdapter", () => {
       isEmailVerified: () => true,
     });
     expect(await adapter.authorize({ action: "read" })).toBe(false);
+  });
+});
+
+describe("properties", () => {
+  const thrown = fc.oneof(
+    fc.anything(),
+    fc.constant(undefined),
+    fc.string().map((m) => new Error(m))
+  );
+  const actions = fc.constantFrom(...ACTIONS);
+  // Every shape of a failing lookup: a rejected promise, an async function
+  // that throws, and a plain function that throws before returning a promise.
+  const shapes = fc.constantFrom("reject", "async", "sync");
+  const failing = (value: unknown, shape: string): (() => Promise<never>) =>
+    shape === "reject"
+      ? () => Promise.reject(value)
+      : shape === "async"
+        ? async () => { throw value; }
+        : () => { throw value; };
+
+  it("nextAuthAdapter authorize() is false for every action when identity resolution throws any value", async () => {
+    await fc.assert(
+      fc.asyncProperty(thrown, shapes, actions, async (value, shape, action) => {
+        const adapter = nextAuthAdapter({
+          auth: failing(value, shape),
+          allowedRoles: ["editor"],
+          adminRoles: ["admin"],
+        });
+        expect(await adapter.authorize({ action })).toBe(false);
+      })
+    );
   });
 });

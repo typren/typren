@@ -1,3 +1,4 @@
+import { MAX_SLUG_LENGTH } from "./names";
 import fs from "node:fs";
 import path from "node:path";
 import { parseMatter, stringifyMatter } from "./safe-matter";
@@ -104,7 +105,7 @@ export function createMarkdownAdapter({
     [...locales.filter((l) => l !== defaultLocale), draftSubdir, draftRel.split(path.sep)[0]].map((s) => s.toLowerCase())
   );
   const safe = (slug: string) => {
-    if (!SAFE_SLUG.test(slug) || (slug.includes("/") && reserved.has(slug.split("/")[0].toLowerCase())))
+    if (slug.length > MAX_SLUG_LENGTH || !SAFE_SLUG.test(slug) || (slug.includes("/") && reserved.has(slug.split("/")[0].toLowerCase())))
       throw new Error(`typren: unsafe slug "${slug}"`);
     return slug;
   };
