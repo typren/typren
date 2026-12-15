@@ -1,5 +1,24 @@
 # @typren/core
 
+## 0.10.0
+
+### Minor Changes
+
+- f8b9cd8: Content adapters now refuse more unsafe input, and redirect loops are caught at build time.
+  
+  - The markdown, GitHub and Notion adapters reject any slug longer than 200 characters.
+  - The Notion adapter applies the markdown slug rule (letters, digits, `-`, `/`-separated segments) to `slugProperty` values. A row whose slug breaks the rule is left out of `listSlugs`.
+  - `mergeRedirectEntries` throws on a redirect chain that leads back to itself, including one formed across frontmatter and a redirect map.
+  
+  **Migration:** rename any Notion row whose slug has spaces or characters other than ASCII letters, digits, `-` and `/`, and any page slug over 200 characters. Break any redirect loop the build now reports.
+
+### Patch Changes
+
+- 87fb763: `nextAuthAdapter` and `betterAuthAdapter` now return `false` from `authorize()` when the host's session lookup throws synchronously, or when a host `rolesFrom` throws, instead of rejecting.
+- b96361e: Bump runtime dependencies: js-yaml 5.6, jsdom 31.2, @noble/post-quantum 0.8 and fflate 0.8.4.
+- 7318eb1: Raise dependency floors: dompurify 3.5.1, jose 6.3.0, next 16.5.0, vue 3.5.47, lucide-react 1.88.0.
+- 0adb6be: Saving a markdown page whose body opens with `---` (a thematic break) no longer loses the body or injects stray front-matter keys.
+
 ## 0.9.0
 
 ### Minor Changes

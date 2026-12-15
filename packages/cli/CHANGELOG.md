@@ -1,5 +1,17 @@
 # typren
 
+## 0.10.0
+
+### Patch Changes
+
+- b96361e: Bump runtime dependencies: js-yaml 5.6, jsdom 31.2, @noble/post-quantum 0.8 and fflate 0.8.4.
+- Updated dependencies [f8b9cd8]
+- Updated dependencies [87fb763]
+- Updated dependencies [b96361e]
+- Updated dependencies [7318eb1]
+- Updated dependencies [0adb6be]
+  - @typren/core@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes
