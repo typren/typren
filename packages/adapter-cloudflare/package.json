@@ -45,7 +45,7 @@
     "@typren/core": "^0.9.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@typren/contract-tests": "workspace:*",
     "typescript": "^7.0.2"
   },

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DevicePreview,
   DeviceToggle,
@@ -22,9 +22,17 @@ const frameAt = (src: string) => {
 };
 const msg = (source: MessageEventSource | null, origin: string) => new MessageEvent("message", { source, origin });
 
+// jsdom's matchMedia reports no motion preference, so the size readout would
+// roll frame by frame; the tests read it as a reduced-motion visitor sees it,
+// and the one motion test opts back in.
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduce") }));
+});
+
 afterEach(() => {
   cleanup();
   document.body.replaceChildren();
+  vi.unstubAllGlobals();
 });
 
 describe("fromFrame and postToFrame", () => {
