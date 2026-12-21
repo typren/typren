@@ -52,7 +52,7 @@
     "@noble/post-quantum": "^0.8.0",
     "dompurify": "^3.5.1",
     "fflate": "^0.8.4",
-    "jsdom": "^31.2.0"
+    "jsdom": "^31.3.0"
   },
   "peerDependencies": {
     "vue": ">=3"
@@ -65,8 +65,8 @@
   "devDependencies": {
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.12",
-    "typescript": "^7.0.2",
-    "vue": "^3.5.47"
+    "typescript": "^7.1.2",
+    "vue": "^3.5.48"
   },
   "repository": {
     "type": "git",
